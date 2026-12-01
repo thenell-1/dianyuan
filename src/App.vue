@@ -14,6 +14,7 @@ const tabs = [
   { path: '/schedule', label: '课表', icon: '📅' },
   { path: '/duty', label: '值日', icon: '🧹' },
   { path: '/todo', label: '待办', icon: '✅' },
+  { path: '/tools', label: '工具', icon: '🧰' },
   { path: '/settings', label: '设置', icon: '⚙️' },
 ]
 </script>
