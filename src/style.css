@@ -351,6 +351,11 @@ textarea.input {
   padding: 0 8px;
   font-size: 10px;
 }
+/* 当前周无课的卡片：灰显但保留可见（点击仍可编辑） */
+.course-card.dimmed {
+  opacity: 0.3;
+  filter: saturate(0.5);
+}
 .color-row {
   display: flex;
   flex-wrap: wrap;

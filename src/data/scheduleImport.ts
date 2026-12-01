@@ -2,9 +2,10 @@
  * F4 课表数据导入：粘贴文本识别（方案 §3）
  * 支持每行格式（分隔符：空格 / Tab / 逗号均可）：
  *   周一 第1-2节 高等数学 A101 张老师 单周
- *   星期三 3-4 大学英语 教研楼201
+ *   星期三 3-4 大学英语 教研楼201 1-18
  *   周五 5 体育 (李强 双周)
- * 字段顺序：星期 节次 课程名 [教室] [教师] [单/双周]；"单周/双周"也可写在任意位置。
+ * 字段：星期 节次 课程名 [教室] [教师] [周次/单双周]；
+ * 周次写纯数字区间（如 3-9,11-12,16-18）会自动识别；"单周/双周"可在任意位置。
  */
 import type { CourseBlock } from '../types'
 
@@ -55,9 +56,16 @@ export function parseScheduleText(text: string): ParsedCourse[] {
       rest = rest.replace(/[（(]?\s*双周\s*[）)]?/, ' ')
     }
 
-    // 剩余 token：课程名 [教室] [教师]
+    // 剩余 token：课程名 [教室] [教师] [周次]
     const tokens = rest.split(/[\t,，、;；]+|\s+/).filter(Boolean)
-    const [name = '', room = '', teacher = ''] = tokens
+    // 周次 token：纯数字与分隔符组成（如 3-9,11-12,16-18），自动抽出
+    let weeks = ''
+    const restTokens: string[] = []
+    for (const t of tokens) {
+      if (!weeks && /^[\d,\-~～、]+$/.test(t) && /\d/.test(t)) weeks = t
+      else restTokens.push(t)
+    }
+    const [name = '', room = '', teacher = ''] = restTokens
 
     const error =
       !day
@@ -70,7 +78,7 @@ export function parseScheduleText(text: string): ParsedCourse[] {
               ? '起止节次倒置'
               : undefined
 
-    out.push({ day, startSection, endSection, name, room, teacher, oddEven, error })
+    out.push({ day, startSection, endSection, name, room, teacher, oddEven, weeks, error })
   }
   return out
 }

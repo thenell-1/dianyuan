@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { COURSE_COLORS, useScheduleStore } from '../stores/schedule'
 import { useSettingsStore } from '../stores/settings'
 import { parseScheduleText, type ParsedCourse } from '../data/scheduleImport'
+import { courseWeekActive, formatWeeks } from '../data/weeks'
 import type { CourseBlock } from '../types'
 import AppModal from '../components/AppModal.vue'
 
@@ -16,7 +17,10 @@ const now = new Date()
 const todayDow = now.getDay() === 0 ? 7 : now.getDay()
 const week = ref(settings.weekOf(now))
 const weekParity = computed(() => (week.value % 2 === 1 ? '单周' : '双周'))
-const visibleCourses = computed(() => store.coursesOfWeek(week.value))
+/** 网格显示全部课程，按当前周高亮命中、灰显未命中 */
+function isActive(c: CourseBlock) {
+  return courseWeekActive(c, week.value)
+}
 
 function prevWeek() {
   week.value = Math.max(1, week.value - 1)
@@ -36,6 +40,7 @@ const form = reactive<CourseBlock>({
   room: '',
   teacher: '',
   oddEven: 'all',
+  weeks: '',
   color: COURSE_COLORS[0],
 })
 function openAdd() {
@@ -48,6 +53,7 @@ function openAdd() {
     room: '',
     teacher: '',
     oddEven: 'all',
+    weeks: '',
     color: COURSE_COLORS[(store.courses.length % COURSE_COLORS.length)],
   })
   showEdit.value = true
@@ -147,22 +153,25 @@ async function doImport() {
           <small>{{ sec.start }}</small>
         </div>
 
-        <!-- 课程卡片 -->
+        <!-- 课程卡片（显示全部，当前周未命中的灰显） -->
         <div
-          v-for="c in visibleCourses"
+          v-for="c in store.courses"
           :key="c.id"
           class="course-card"
+          :class="{ dimmed: !isActive(c) }"
           :style="cardStyle(c)"
           @click="openEdit(c)"
         >
           <b>{{ c.name }}</b>
           <small v-if="c.room">{{ c.room }}</small>
           <small v-if="c.teacher">{{ c.teacher }}</small>
-          <span v-if="c.oddEven !== 'all'" class="oe-badge">{{ oddEvenLabel[c.oddEven] }}</span>
+          <span class="oe-badge">{{ formatWeeks(c.weeks) || oddEvenLabel[c.oddEven] }}</span>
         </div>
       </div>
     </div>
-    <p class="muted" style="margin-top: 10px">提示：点击课程卡片可编辑；点击"添加课程"新增。单双周按"第 n 周"的奇偶判定。</p>
+    <p class="muted" style="margin-top: 10px">
+      提示：点击课程卡片可编辑；半透明卡片为当前周无课（按周次文本判定）。切换"第 n 周"查看不同周的课程。
+    </p>
 
     <!-- 课程编辑弹窗 -->
     <AppModal v-if="showEdit" :title="editing ? '编辑课程' : '添加课程'" @close="showEdit = false">
@@ -184,6 +193,10 @@ async function doImport() {
             <option value="odd">单周</option>
             <option value="even">双周</option>
           </select>
+        </div>
+        <div class="form-item" style="grid-column: 1 / -1">
+          <label>周次（优先于单双周，留空则按单双周）</label>
+          <input v-model="form.weeks" class="input" type="text" placeholder="如 3-9,11-12,16-18 或 单周 / 双周" />
         </div>
         <div class="form-item">
           <label>开始节次</label>
@@ -229,14 +242,14 @@ async function doImport() {
     <!-- F4 课表导入弹窗 -->
     <AppModal v-if="showImport" title="导入课表" @close="showImport = false">
       <p class="muted" style="margin-bottom: 10px">
-        每行一门课，字段顺序：<b>星期 节次 课程名 [教室] [教师] [单周/双周]</b>。
-        示例：<code>周一 第1-2节 高等数学 A101 张老师 单周</code>
+        每行一门课，字段顺序：<b>星期 节次 课程名 [教室] [教师] [周次/单双周]</b>。
+        示例：<code>周一 第1-2节 高等数学 A101 张老师 3-9,11-12</code>
       </p>
       <textarea
         v-model="importText"
         class="input"
         rows="8"
-        placeholder="周一 1-2 高等数学 A101 张老师&#10;周三 3-4 大学英语 教研楼201&#10;周五 5 体育 李强 双周"
+        placeholder="周一 1-2 高等数学 A101 张老师 3-9,11-12&#10;周三 3-4 大学英语 教研楼201&#10;周五 5 体育 李强 双周"
         style="width: 100%"
       ></textarea>
       <label class="import-replace">
@@ -256,7 +269,7 @@ async function doImport() {
             <b>{{ p.name }}</b>
             <span v-if="p.room" class="muted">{{ p.room }}</span>
             <span v-if="p.teacher" class="muted">{{ p.teacher }}</span>
-            <span v-if="p.oddEven !== 'all'" class="chip">{{ oddEvenLabel[p.oddEven] }}</span>
+            <span class="chip">{{ formatWeeks(p.weeks) || oddEvenLabel[p.oddEven] }}</span>
           </template>
         </div>
       </div>

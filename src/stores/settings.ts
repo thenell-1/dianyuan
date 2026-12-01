@@ -12,6 +12,8 @@ const DEFAULT_SECTIONS: SectionTime[] = [
   { start: '15:25', end: '16:10' },
   { start: '16:30', end: '17:15' },
   { start: '17:25', end: '18:10' },
+  { start: '19:00', end: '19:45' },
+  { start: '19:55', end: '20:40' },
 ]
 
 const DEFAULTS: AppSettings = {

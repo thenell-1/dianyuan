@@ -29,7 +29,8 @@ export interface CourseBlock {
   name: string
   room: string
   teacher: string
-  oddEven: 'all' | 'odd' | 'even' // 全周 / 单周 / 双周
+  oddEven: 'all' | 'odd' | 'even' // 全周 / 单周 / 双周（weeks 为空时生效，兼容旧数据）
+  weeks: string // 周次文本，如 "3-9,11-12,16-18"；非空时优先于 oddEven；空=按 oddEven
   color: string
 }
 

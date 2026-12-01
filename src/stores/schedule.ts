@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { db } from '../db'
+import { courseWeekActive } from '../data/weeks'
 import type { CourseBlock } from '../types'
 
 export const COURSE_COLORS = [
@@ -19,17 +20,16 @@ export const useScheduleStore = defineStore('schedule', {
     loaded: false,
   }),
   getters: {
-    /** 过滤单双周：weekNum 从 1 起 */
+    /** 过滤出 weekNum（从 1 起）当天有课的课程（weeks 优先，回退 oddEven） */
     coursesOfWeek(state) {
-      return (weekNum: number) => {
-        const odd = weekNum % 2 === 1
-        return state.courses.filter((c) => c.oddEven === 'all' || (c.oddEven === 'odd') === odd)
-      }
+      return (weekNum: number) => state.courses.filter((c) => courseWeekActive(c, weekNum))
     },
   },
   actions: {
     async load() {
-      this.courses = await db.courses.toArray()
+      const list = await db.courses.toArray()
+      // 旧数据可能缺少 weeks 字段，兜底为空字符串（按 oddEven 判定）
+      this.courses = list.map((c) => ({ ...c, weeks: c.weeks ?? '' }))
       this.loaded = true
     },
     async addCourse(data: Omit<CourseBlock, 'id'>) {
