@@ -23,18 +23,34 @@ const DEFAULTS: AppSettings = {
   ai: { baseUrl: '', apiKey: '', model: '' },
 }
 
+/**
+ * 加载后与默认作息合并补齐：旧版本只存了 1-8 节，直接使用会导致
+ * 第 9-10 节课程越界渲染。保留用户已设置的前 N 节，缺失的用默认补齐。
+ */
+function mergeSections(stored: SectionTime[] | undefined): SectionTime[] {
+  if (!stored?.length) return JSON.parse(JSON.stringify(DEFAULT_SECTIONS))
+  if (stored.length >= DEFAULT_SECTIONS.length) return stored
+  return DEFAULT_SECTIONS.map((def, i) => stored[i] ?? def)
+}
+
 function load(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings>
-      return {
+      const merged = mergeSections(parsed.sections)
+      const result: AppSettings = {
         ...DEFAULTS,
         ...parsed,
-        sections: parsed.sections?.length ? parsed.sections : DEFAULT_SECTIONS,
+        sections: merged,
         ai: { ...DEFAULTS.ai, ...(parsed.ai ?? {}) },
         theme: parsed.theme ?? 'system',
       }
+      // 旧存储节次不足时，把补齐后的完整结构写回，避免每次仅靠内存补齐
+      if ((parsed.sections?.length ?? 0) < DEFAULT_SECTIONS.length) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(result))
+      }
+      return result
     }
   } catch {
     /* 忽略损坏数据，回退默认值 */
