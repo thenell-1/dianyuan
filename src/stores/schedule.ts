@@ -31,6 +31,30 @@ export const useScheduleStore = defineStore('schedule', {
       // 旧数据可能缺少 weeks 字段，兜底为空字符串（按 oddEven 判定）
       this.courses = list.map((c) => ({ ...c, weeks: c.weeks ?? '' }))
       this.loaded = true
+      await this.trySeed()
+    },
+    /**
+     * 首次访问且课表为空时，尝试从部署根目录的 seed-schedule.json 播种内置课表。
+     * 数据文件仅在部署时注入（不进 git），本地开发无此文件时静默跳过。
+     */
+    async trySeed() {
+      const SEED_FLAG = 'class-tools-seeded'
+      if (this.courses.length || localStorage.getItem(SEED_FLAG)) return
+      try {
+        const res = await fetch('/seed-schedule.json', { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json()
+        const items: CourseBlock[] = Array.isArray(data) ? data : data.schedule
+        if (!Array.isArray(items) || !items.length) return
+        const valid = items.filter((c) => typeof c?.name === 'string' && c.day >= 1 && c.day <= 7)
+        if (!valid.length) return
+        await db.courses.bulkAdd(valid.map((c) => ({ ...c, weeks: c.weeks ?? '' })))
+        const list = await db.courses.toArray()
+        this.courses = list.map((c) => ({ ...c, weeks: c.weeks ?? '' }))
+        localStorage.setItem(SEED_FLAG, 'true')
+      } catch {
+        /* seed 文件不存在（本地开发）或解析失败时静默跳过 */
+      }
     },
     async addCourse(data: Omit<CourseBlock, 'id'>) {
       const id = await db.courses.add({ ...data })
