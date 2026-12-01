@@ -24,6 +24,12 @@ function notify(text: string) {
   setTimeout(() => (msg.value = ''), 3000)
 }
 
+const THEMES = [
+  { value: 'system' as const, label: '跟随系统' },
+  { value: 'light' as const, label: '浅色' },
+  { value: 'dark' as const, label: '深色' },
+]
+
 /* 数据导出 / 导入（F6：MVP 期过渡手段，方案 §3） */
 async function exportJson() {
   const data = {
@@ -102,6 +108,23 @@ async function clearAll() {
     </div>
 
     <section class="card set-card">
+      <h3>外观</h3>
+      <div class="form-item">
+        <label>主题</label>
+        <div class="seg">
+          <button
+            v-for="t in THEMES"
+            :key="t.value"
+            :class="{ on: settings.theme === t.value }"
+            @click="settings.set({ theme: t.value })"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card set-card">
       <h3>课表</h3>
       <div class="form-item">
         <label>学期开始日期（周一）— 用于计算当前周次与单双周</label>
@@ -128,6 +151,52 @@ async function clearAll() {
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="card set-card">
+      <h3>AI 服务（待办排期）</h3>
+      <p class="muted" style="margin-bottom: 10px">
+        按 OpenAI 兼容接口配置，支持 DeepSeek、通义千问、Kimi、智谱、OpenAI 等主流服务商。
+        Key 仅保存在本设备浏览器，不会上传。
+        <b>使用 AI 排期时，待办文本将在你主动触发后发送至以下服务商</b>，请知悉。
+      </p>
+      <div class="form-grid">
+        <div class="form-item">
+          <label>接口地址 Base URL（含 /v1）</label>
+          <input
+            class="input"
+            type="text"
+            placeholder="如 https://api.deepseek.com/v1"
+            :value="settings.ai.baseUrl"
+            @change="settings.setAi({ baseUrl: ($event.target as HTMLInputElement).value.trim() })"
+          />
+        </div>
+        <div class="form-item">
+          <label>API Key</label>
+          <input
+            class="input"
+            type="password"
+            placeholder="sk-…"
+            :value="settings.ai.apiKey"
+            @change="settings.setAi({ apiKey: ($event.target as HTMLInputElement).value.trim() })"
+          />
+        </div>
+        <div class="form-item">
+          <label>模型名</label>
+          <input
+            class="input"
+            type="text"
+            placeholder="如 deepseek-chat / qwen-plus / moonshot-v1-8k / glm-4"
+            :value="settings.ai.model"
+            @change="settings.setAi({ model: ($event.target as HTMLInputElement).value.trim() })"
+          />
+        </div>
+      </div>
+      <p class="muted" style="margin-top: 8px">
+        当前状态：<span :class="settings.aiConfigured ? 'chip chip-success' : 'chip'">
+          {{ settings.aiConfigured ? '已配置' : '未配置' }}
+        </span>
+      </p>
     </section>
 
     <section class="card set-card">

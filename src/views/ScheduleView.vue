@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { COURSE_COLORS, useScheduleStore } from '../stores/schedule'
 import { useSettingsStore } from '../stores/settings'
+import { parseScheduleText, type ParsedCourse } from '../data/scheduleImport'
 import type { CourseBlock } from '../types'
 import AppModal from '../components/AppModal.vue'
 
@@ -77,6 +78,28 @@ function cardStyle(c: CourseBlock) {
   }
 }
 const oddEvenLabel: Record<string, string> = { all: '全周', odd: '单周', even: '双周' }
+
+/* F4 课表粘贴导入 */
+const showImport = ref(false)
+const importText = ref('')
+const importReplace = ref(false)
+const parsed = computed<ParsedCourse[]>(() =>
+  showImport.value ? parseScheduleText(importText.value) : [],
+)
+const parsedValid = computed(() => parsed.value.filter((p) => !p.error))
+const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+async function doImport() {
+  if (parsedValid.value.length === 0) return
+  if (importReplace.value && store.courses.length && !confirm('将清空现有全部课程后导入，确认？')) return
+  if (importReplace.value) for (const c of [...store.courses]) await store.removeCourse(c.id!)
+  const offset = store.courses.length
+  for (let i = 0; i < parsedValid.value.length; i++) {
+    const p = parsedValid.value[i]
+    await store.addCourse({ ...p, color: COURSE_COLORS[(offset + i) % COURSE_COLORS.length] })
+  }
+  showImport.value = false
+  importText.value = ''
+}
 </script>
 
 <template>
@@ -91,6 +114,7 @@ const oddEvenLabel: Record<string, string> = { all: '全周', odd: '单周', eve
         <button class="btn btn-sm btn-ghost" @click="week = settings.weekOf(new Date())">本周</button>
         <button class="btn btn-sm" @click="nextWeek">下一周 ›</button>
         <span style="flex: 1"></span>
+        <button class="btn btn-sm" @click="showImport = true">导入课表</button>
         <button class="btn btn-sm btn-primary" @click="openAdd">＋ 添加课程</button>
       </div>
     </div>
@@ -199,6 +223,48 @@ const oddEvenLabel: Record<string, string> = { all: '全周', odd: '单周', eve
         <button v-if="editing" class="btn btn-danger" style="margin-right: auto" @click="remove">删除</button>
         <button class="btn" @click="showEdit = false">取消</button>
         <button class="btn btn-primary" @click="save">保存</button>
+      </div>
+    </AppModal>
+
+    <!-- F4 课表导入弹窗 -->
+    <AppModal v-if="showImport" title="导入课表" @close="showImport = false">
+      <p class="muted" style="margin-bottom: 10px">
+        每行一门课，字段顺序：<b>星期 节次 课程名 [教室] [教师] [单周/双周]</b>。
+        示例：<code>周一 第1-2节 高等数学 A101 张老师 单周</code>
+      </p>
+      <textarea
+        v-model="importText"
+        class="input"
+        rows="8"
+        placeholder="周一 1-2 高等数学 A101 张老师&#10;周三 3-4 大学英语 教研楼201&#10;周五 5 体育 李强 双周"
+        style="width: 100%"
+      ></textarea>
+      <label class="import-replace">
+        <input v-model="importReplace" type="checkbox" />
+        清空现有课表后导入（默认追加）
+      </label>
+      <div v-if="importText.trim()" class="import-preview">
+        <div class="muted">解析预览：{{ parsedValid.length }} 门有效 / {{ parsed.length }} 行</div>
+        <div v-for="(p, i) in parsed" :key="i" class="preview-row" :class="{ bad: p.error }">
+          <template v-if="p.error">
+            <span class="chip chip-danger">{{ p.error }}</span>
+            <span class="muted">{{ importText.trim().split(/\r?\n/)[i] }}</span>
+          </template>
+          <template v-else>
+            <span class="chip chip-accent">{{ DAY_NAMES[p.day - 1] }}</span>
+            <span class="chip">第 {{ p.startSection }}-{{ p.endSection }} 节</span>
+            <b>{{ p.name }}</b>
+            <span v-if="p.room" class="muted">{{ p.room }}</span>
+            <span v-if="p.teacher" class="muted">{{ p.teacher }}</span>
+            <span v-if="p.oddEven !== 'all'" class="chip">{{ oddEvenLabel[p.oddEven] }}</span>
+          </template>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" @click="showImport = false">取消</button>
+        <button class="btn btn-primary" :disabled="parsedValid.length === 0" @click="doImport">
+          导入 {{ parsedValid.length }} 门课程
+        </button>
       </div>
     </AppModal>
   </div>

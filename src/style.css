@@ -379,6 +379,214 @@ textarea.input {
   gap: 8px;
   margin-top: 2px;
 }
+.ai-result {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.7;
+  max-height: 52vh;
+  overflow: auto;
+}
+.ai-error {
+  white-space: pre-wrap;
+  font-size: 14px;
+  color: var(--danger);
+  background: rgba(255, 59, 48, 0.08);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+/* ---- 值日页 ---- */
+.duty-active {
+  padding: 16px;
+}
+.duty-active-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.duty-active-head b {
+  font-size: 17px;
+}
+.duty-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+.duty-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(120, 120, 128, 0.08);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+.duty-member small {
+  display: block;
+  font-size: 11px;
+}
+.rotation-hint {
+  margin: 10px 2px 14px;
+}
+.duty-row {
+  cursor: default;
+  align-items: flex-start;
+}
+.duty-index {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(120, 120, 128, 0.15);
+  color: var(--text2);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.duty-index.on {
+  background: var(--accent);
+  color: #fff;
+}
+.duty-group-main {
+  flex: 1;
+  min-width: 0;
+}
+.duty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.duty-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 6px;
+  max-height: 42vh;
+  overflow: auto;
+}
+.member-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.member-check.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.member-check small {
+  color: var(--text3);
+  font-size: 11px;
+}
+.member-check input {
+  accent-color: var(--accent);
+}
+
+/* ---- 课表导入 ---- */
+.import-replace {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text2);
+  margin-top: 10px;
+}
+.import-replace input {
+  accent-color: var(--accent);
+}
+.import-preview {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow: auto;
+}
+.preview-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.preview-row b {
+  font-size: 14px;
+}
+.preview-row.bad {
+  opacity: 0.75;
+}
+.preview-row code {
+  background: rgba(120, 120, 128, 0.12);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+/* ================= 深色模式 ================= */
+html[data-theme='dark'] {
+  --bg: #16171d;
+  --card: rgba(30, 30, 36, 0.72);
+  --card-solid: #232329;
+  --border: rgba(255, 255, 255, 0.14);
+  --text: #f2f2f7;
+  --text2: #a5a5aa;
+  --text3: #636368;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.22);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+html[data-theme='dark'] body {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(10, 132, 255, 0.1), transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, rgba(175, 82, 222, 0.08), transparent 60%),
+    var(--bg);
+}
+html[data-theme='dark'] .glass,
+html[data-theme='dark'] .card {
+  background: rgba(30, 30, 36, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .input,
+html[data-theme='dark'] select.input {
+  background: rgba(255, 255, 255, 0.07);
+}
+html[data-theme='dark'] .seg {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'] .seg button.on {
+  background: #48484f;
+  color: #fff;
+}
+html[data-theme='dark'] .modal {
+  background: var(--card-solid);
+}
+html[data-theme='dark'] .tabbar a.router-link-active {
+  background: var(--accent);
+  color: #fff;
+}
+html[data-theme='dark'] .s-time {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-theme='dark'] .student-detail {
+  background: rgba(255, 255, 255, 0.05);
+}
+html[data-theme='dark'] .member-check {
+  border-color: var(--border);
+}
 .page-head {
   display: flex;
   flex-direction: column;

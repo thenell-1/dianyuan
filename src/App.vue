@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import { useSettingsStore } from './stores/settings'
+
+const settings = useSettingsStore()
+onMounted(() => {
+  settings.applyTheme()
+  settings.watchSystemTheme()
+})
 
 const tabs = [
   { path: '/roster', label: '名单', icon: '👥' },
   { path: '/schedule', label: '课表', icon: '📅' },
+  { path: '/duty', label: '值日', icon: '🧹' },
   { path: '/todo', label: '待办', icon: '✅' },
   { path: '/settings', label: '设置', icon: '⚙️' },
 ]
