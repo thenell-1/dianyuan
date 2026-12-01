@@ -176,6 +176,11 @@ textarea.input {
   background: rgba(255, 59, 48, 0.12);
   color: var(--danger);
 }
+.chip-position {
+  background: rgba(255, 149, 0, 0.16);
+  color: #c2410c;
+  font-weight: 600;
+}
 .chip-success {
   background: rgba(52, 199, 89, 0.14);
   color: #248a3d;
@@ -228,6 +233,12 @@ textarea.input {
   display: flex;
   gap: 8px;
   margin: 8px 0;
+}
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
 }
 .act-list {
   display: flex;
@@ -783,6 +794,10 @@ html[data-theme='dark'] .tabbar a.router-link-active {
 }
 html[data-theme='dark'] .s-time {
   background: rgba(255, 255, 255, 0.06);
+}
+html[data-theme='dark'] .chip-position {
+  background: rgba(255, 149, 0, 0.25);
+  color: #fbbf24;
 }
 html[data-theme='dark'] .student-detail {
   background: rgba(255, 255, 255, 0.05);

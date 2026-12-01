@@ -1,12 +1,13 @@
 /** 数据模型定义（阶段 0：对齐开发方案 §5 数据模型要求） */
 
-/** 学生（F8 名单：学号/姓名/性别/寝室/备注） */
+/** 学生（F8 名单：学号/姓名/性别/寝室/职务/备注） */
 export interface Student {
   id?: number
   studentId: string // 学号
   name: string
   gender: string // 男 / 女
   dorm: string // 宿舍号，空 = 走读
+  position: string // 班级职务，如 班长/学习委员，空 = 无
   remark: string // 备注
 }
 

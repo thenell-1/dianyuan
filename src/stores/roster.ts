@@ -19,7 +19,12 @@ export const useRosterStore = defineStore('roster', {
       let list = state.students
       if (kw) {
         list = list.filter(
-          (s) => s.name.includes(kw) || s.studentId.includes(kw) || s.dorm.includes(kw),
+          (s) =>
+            s.name.includes(kw) ||
+            s.studentId.includes(kw) ||
+            s.dorm.includes(kw) ||
+            s.position.includes(kw) ||
+            s.remark.includes(kw),
         )
       }
       const sorted = [...list]

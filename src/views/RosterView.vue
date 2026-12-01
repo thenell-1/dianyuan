@@ -25,15 +25,15 @@ function toggleExpand(s: Student) {
 /* 学生 编辑/新增 */
 const showEdit = ref(false)
 const editing = ref<Student | null>(null)
-const form = reactive({ studentId: '', name: '', gender: '男', dorm: '', remark: '' })
+const form = reactive({ studentId: '', name: '', gender: '男', dorm: '', position: '', remark: '' })
 function openEdit(s: Student) {
   editing.value = s
-  Object.assign(form, { studentId: s.studentId, name: s.name, gender: s.gender, dorm: s.dorm, remark: s.remark })
+  Object.assign(form, { studentId: s.studentId, name: s.name, gender: s.gender, dorm: s.dorm, position: s.position, remark: s.remark })
   showEdit.value = true
 }
 function openAdd() {
   editing.value = null
-  Object.assign(form, { studentId: '', name: '', gender: '男', dorm: '', remark: '' })
+  Object.assign(form, { studentId: '', name: '', gender: '男', dorm: '', position: '', remark: '' })
   showEdit.value = true
 }
 async function saveStudent() {
@@ -70,7 +70,7 @@ async function doImport() {
     importText.value = ''
     importMsg.value = ''
   } else {
-    importMsg.value = '未解析到有效数据，请检查格式（每行：学号 姓名 性别 宿舍）'
+    importMsg.value = '未解析到有效数据，请检查格式（每行：学号 姓名 性别 宿舍 职务 备注）'
   }
 }
 
@@ -91,7 +91,7 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
         </span>
       </div>
       <div class="toolbar">
-        <input v-model="store.keyword" class="input" type="text" placeholder="搜索姓名 / 学号 / 寝室" />
+        <input v-model="store.keyword" class="input" type="text" placeholder="搜索姓名 / 学号 / 寝室 / 职务 / 备注" />
         <div class="seg">
           <button
             v-for="s in sorts"
@@ -117,6 +117,7 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
             <span class="muted">{{ s.studentId }}</span>
             <span v-if="s.dorm" class="chip">{{ s.dorm }}</span>
             <span v-else class="chip chip-accent">走读</span>
+            <span v-if="s.position" class="chip chip-position">{{ s.position }}</span>
             <span v-if="s.remark" class="chip">{{ s.remark }}</span>
             <span v-if="store.activitiesOf(s.studentId).length" class="chip chip-success">
               活动 {{ store.activitiesOf(s.studentId).length }}
@@ -128,6 +129,11 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
             <div class="detail-actions">
               <button class="btn btn-sm" @click="openEdit(s)">编辑</button>
               <button class="btn btn-sm btn-danger" @click="deleteStudent(s)">删除</button>
+            </div>
+            <div class="detail-meta">
+              <span v-if="s.position" class="chip chip-position">职务：{{ s.position }}</span>
+              <span v-if="s.remark" class="chip">备注：{{ s.remark }}</span>
+              <span v-if="s.dorm" class="chip">寝室：{{ s.dorm }}</span>
             </div>
             <div class="muted" style="margin: 6px 0 8px">活动安排记录</div>
             <div v-if="store.activitiesOf(s.studentId).length" class="act-list">
@@ -162,6 +168,7 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
                 <span class="avatar" :style="{ background: avatarColor(s) }">{{ s.name.slice(0, 1) }}</span>
                 <strong>{{ s.name }}</strong>
                 <span class="muted">{{ s.studentId }}</span>
+                <span v-if="s.position" class="chip chip-position">{{ s.position }}</span>
                 <span v-if="s.remark" class="chip">{{ s.remark }}</span>
                 <span v-if="store.activitiesOf(s.studentId).length" class="chip chip-success">
                   活动 {{ store.activitiesOf(s.studentId).length }}
@@ -219,6 +226,10 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
           <label>宿舍号（空 = 走读）</label>
           <input v-model="form.dorm" class="input" type="text" placeholder="如 3504" />
         </div>
+        <div class="form-item">
+          <label>班级职务</label>
+          <input v-model="form.position" class="input" type="text" placeholder="如 班长 / 学习委员" />
+        </div>
         <div class="form-item" style="grid-column: 1 / -1">
           <label>备注</label>
           <input v-model="form.remark" class="input" type="text" />
@@ -233,7 +244,8 @@ const sorts: Array<{ value: RosterSort; label: string }> = [
     <!-- 导入弹窗 -->
     <AppModal v-if="showImport" title="导入名单" @close="showImport = false">
       <p class="muted" style="margin-bottom: 10px">
-        每行一名学生，格式：<b>学号 姓名 性别 宿舍 备注</b>（性别/宿舍/备注可省略，Tab、逗号或空格分隔）。导入将覆盖现有名单。
+        每行一名学生，格式：<b>学号 姓名 性别 宿舍 职务 备注</b>（性别起的字段均可省略，Tab、逗号或空格分隔）。
+        若第 5 列为常见职务名（如班长/学习委员）将自动归入职务，否则归入备注。导入将覆盖现有名单。
       </p>
       <textarea
         v-model="importText"

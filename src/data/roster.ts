@@ -49,6 +49,7 @@ export const seedStudents: Student[] = RAW.map(([studentId, name, gender, dorm])
   name,
   gender,
   dorm,
+  position: '',
   remark: dorm === '' ? '走读' : '',
 }))
 
@@ -57,15 +58,24 @@ export const seedActivities: ActivityRecord[] = [
   { studentId: '03240212', title: '二课活动安排', date: '', note: '已有活动安排' },
 ]
 
-/** 从粘贴文本解析名单，格式：每行「学号 姓名 性别 宿舍(可选) 备注(可选)」 */
+/**
+ * 从粘贴文本解析名单。
+ * 每行「学号 姓名 性别 宿舍 职务 备注」（性别起的字段均可选；Tab/逗号/空格分隔）。
+ * 兼容旧格式「学号 姓名 性别 宿舍 备注」：未填职务时，第 5 列归入备注。
+ */
 export function parseRosterText(text: string): Student[] {
   const out: Student[] = []
+  const POSITIONS = ['班长', '副班长', '学习委员', '纪律委员', '文体委员', '生活委员', '劳动委员', '心理委员', '宣传委员', '团支书', '副团支书', '组织委员', '委员']
   for (const line of text.split(/\r?\n/)) {
     const cols = line.trim().split(/[\t,，;；]+|\s+/).filter(Boolean)
     if (cols.length < 2) continue
-    const [studentId, name, gender = '', dorm = '', remark = ''] = cols
+    const [studentId, name, gender = '', dorm = '', col5 = '', col6 = ''] = cols
     if (!/^\d+$/.test(studentId)) continue // 学号必须是数字
-    out.push({ studentId, name, gender, dorm, remark })
+    // 若第 5 列命中职务关键词则视为职务，否则视为备注（兼容旧格式）
+    const isPos = POSITIONS.some((p) => col5.includes(p))
+    const position = isPos ? col5 : ''
+    const remark = isPos ? col6 : col5
+    out.push({ studentId, name, gender, dorm, position, remark })
   }
   return out
 }
