@@ -68,6 +68,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -368,6 +369,19 @@ internal fun ScheduleScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(term.label, color = InkGray, fontSize = 11.sp, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        color = BrandGreen.copy(alpha = 0.12f),
+                        modifier = Modifier.clickable { viewModel.jumpToday() },
+                    ) {
+                        Text(
+                            "本周",
+                            color = InkDark,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                     IconButton(
                         onClick = { viewModel.syncScheduleNow() },
                         enabled = !state.syncingSchedule,
