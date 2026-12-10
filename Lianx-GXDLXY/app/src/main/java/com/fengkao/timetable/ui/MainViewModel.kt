@@ -507,69 +507,98 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 一键生成备考提醒：以每门课「结课周」的那次课为基准，向前数 [leadPeriods] 节作为开考节次。
-     * 例如 leadPeriods=2 表示按「结课前倒数第 2 节」开考，符合本校考试多排在最后两次课上的习惯。
-     *
-     * @param durationMinutes 考试时长（分钟）
-     * @param remindDays 提前几天提醒，0 表示开考准点提醒
-     * @param onlyMissing true 时跳过已有同名同学期备考提醒，避免重复生成
+     * 按「考试周」区间生成备考草稿：仅取工作日，每天两场（09:00 / 14:30）依次填充，
+     * 课程数超出时段时顺延到下一个考试日。结果仅作预览，确认后才写入待办。
      */
-    fun generateExamReminders(
-        leadPeriods: Int,
+    fun buildExamDrafts(
+        examStart: java.time.LocalDate,
+        examEnd: java.time.LocalDate,
+        courseNames: List<String>,
         durationMinutes: Int,
-        remindDays: Int,
-        onlyMissing: Boolean = true,
-        onDone: (added: Int, skipped: Int) -> Unit = { _, _ -> },
+    ): List<com.fengkao.timetable.data.todo.ExamDraft> {
+        val days = generateSequence(examStart) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(examEnd) }
+            .filter { it.dayOfWeek.value <= 5 }
+            .toList()
+        if (days.isEmpty() || courseNames.isEmpty()) return emptyList()
+        val slots = listOf(9 to 0, 14 to 30)
+        val duration = durationMinutes.coerceIn(30, 300)
+        return courseNames.mapIndexed { index, name ->
+            val day = days[(index / slots.size) % days.size]
+            val (hour, minute) = slots[index % slots.size]
+            com.fengkao.timetable.data.todo.ExamDraft(
+                courseName = name,
+                date = day,
+                startHour = hour,
+                startMinute = minute,
+                durationMinutes = duration,
+            )
+        }
+    }
+
+    /**
+     * 保存备考草稿：逐条写入考试待办；[reviewReminder] 为 true 时额外生成考前 3 天、考前 1 天的复习提醒。
+     * 已存在同课程同日期考试提醒的条目会被跳过，避免重复。
+     */
+    fun saveExamDrafts(
+        drafts: List<com.fengkao.timetable.data.todo.ExamDraft>,
+        reviewReminder: Boolean,
+        onDone: (addedExams: Int, addedReviews: Int) -> Unit = { _, _ -> },
     ) = viewModelScope.launch {
-        val st = _state.value
-        val courses = st.schedule?.courses.orEmpty()
-        if (courses.isEmpty()) {
+        if (drafts.isEmpty()) {
             onDone(0, 0)
             return@launch
         }
-        val periodTimes = st.settings.periodTimes()
-        val term = st.term ?: TermCalculator.autoTerm()
-        val termStart = termStartOf(st.settings, term)
+        val st = _state.value
         val existing = withContext(Dispatchers.IO) { container.todos.all() }
         val now = System.currentTimeMillis()
-        val lead = leadPeriods.coerceIn(1, 6)
-        val duration = durationMinutes.coerceIn(30, 300)
-        val days = remindDays.coerceIn(0, 30)
         val batch = mutableListOf<CampusTodo>()
-        var skipped = 0
+        var exams = 0
+        var reviews = 0
 
-        courses.groupBy { it.name }.forEach { (name, blocks) ->
-            val block = blocks.maxByOrNull { it.weeks.maxOrNull() ?: 0 } ?: return@forEach
-            val lastWeek = block.weeks.maxOrNull() ?: return@forEach
-            val lastPeriod = block.endPeriod.coerceAtLeast(block.startPeriod)
-            val openPeriod = (lastPeriod - lead + 1).coerceIn(block.startPeriod, lastPeriod)
-            val day = CampusTodo.dateForTeachingWeek(termStart, lastWeek, block.dayOfWeek)
-            val pt = periodTimes.getOrNull(openPeriod - 1) ?: periodTimes.lastOrNull() ?: return@forEach
-            val startMs = CampusTodo.millisOf(day, pt.startHour, pt.startMinute)
-            val endMs = startMs + duration * 60_000L
+        drafts.forEach { d ->
+            val displayName = st.settings.nameOverrides[d.courseName] ?: d.courseName
+            val startMs = CampusTodo.millisOf(d.date, d.startHour, d.startMinute)
+            val endMs = startMs + d.durationMinutes * 60_000L
             val duplicated = existing.any {
                 it.category == com.fengkao.timetable.data.todo.TodoCategory.EXAM &&
-                    it.courseName == name && it.examWeek == lastWeek
+                    it.courseName == d.courseName && it.deadlineDate == d.date
             }
-            if (onlyMissing && duplicated) {
-                skipped++
-                return@forEach
-            }
+            if (duplicated) return@forEach
+
             batch += CampusTodo(
                 id = java.util.UUID.randomUUID().toString(),
-                title = st.settings.nameOverrides[name] ?: name,
+                title = displayName,
                 category = com.fengkao.timetable.data.todo.TodoCategory.EXAM,
-                courseName = name,
+                courseName = d.courseName,
                 deadlineMillis = startMs,
                 endTimeMillis = endMs,
-                remindLeadMinutes = days * 1440,
-                remindAtMillis = CampusTodo.computeRemindAt(startMs, days * 1440),
-                examWeek = lastWeek,
-                examDayOfWeek = block.dayOfWeek,
-                location = block.place,
+                remindLeadMinutes = 1440,
+                remindAtMillis = CampusTodo.computeRemindAt(startMs, 1440),
+                location = d.location,
                 createdAt = now,
                 updatedAt = now,
             )
+            exams++
+
+            if (reviewReminder) {
+                listOf(3, 1).forEach { daysBefore ->
+                    val remindMs = CampusTodo.millisOf(d.date.minusDays(daysBefore.toLong()), 9, 0)
+                    if (remindMs <= now) return@forEach
+                    batch += CampusTodo(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = "复习 · $displayName（考前${daysBefore}天）",
+                        category = com.fengkao.timetable.data.todo.TodoCategory.TODO,
+                        courseName = d.courseName,
+                        deadlineMillis = remindMs,
+                        remindLeadMinutes = 0,
+                        remindAtMillis = remindMs,
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                    reviews++
+                }
+            }
         }
 
         if (batch.isNotEmpty()) {
@@ -579,7 +608,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             loadCampusTodos()
         }
-        onDone(batch.size, skipped)
+        onDone(exams, reviews)
     }
 
     fun setTermStartEpochDay(value: Long) {
@@ -619,6 +648,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setShowWeekend(value: Boolean) {
         viewModelScope.launch {
             container.settings.setShowWeekend(value)
+            reloadSettings()
+        }
+    }
+
+    /** 工具箱自定义排序（CampusTool.name 列表） */
+    fun setToolOrder(order: List<String>) {
+        viewModelScope.launch {
+            container.settings.setToolOrder(order)
             reloadSettings()
         }
     }
