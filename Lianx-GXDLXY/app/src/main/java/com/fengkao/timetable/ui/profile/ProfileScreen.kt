@@ -78,7 +78,17 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                 DiscoverScreen(viewModel, onBack = ::back)
             } else {
                 pageStates.SaveableStateProvider(page.name) {
-                    SettingsPage(page.title, if (page == ProfilePage.HOME) null else ::back) {
+                    SettingsPage(
+                        title = page.title,
+                        onBack = if (page == ProfilePage.HOME) null else ::back,
+                        trailing = if (page == ProfilePage.TOOL_ORDER) {
+                            {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { viewModel.setToolOrder(emptyList()) },
+                                ) { Text("恢复默认", fontSize = 12.sp) }
+                            }
+                        } else null,
+                    ) {
                         when (page) {
                             ProfilePage.HOME -> {
                                 SettingsSection("个性化") {
@@ -95,17 +105,8 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                     SettingsItem("课表管理", Icons.Outlined.School, "多学期课表 · 同步 · 备考提醒", divider = true) { go(ProfilePage.IMPORT) }
                                     SettingsItem("课表设置", Icons.Outlined.CalendarMonth, "学期、上课时间、课表显示与备份") { go(ProfilePage.SCHEDULE) }
                                 }
-                                SettingsSection("学习工具") {
-                                    SettingsItem("校园工具箱", Icons.Outlined.Widgets, divider = true) {
-                                        viewModel.setTab(com.fengkao.timetable.ui.navigation.DongdianTab.Tools.ordinal)
-                                    }
-                                    SettingsItem(
-                                        "AI 提炼设置",
-                                        Icons.Outlined.Psychology,
-                                        "群消息 AI 结构化 · Key 本地加密",
-                                        value = com.fengkao.timetable.data.ai.AiProvider.of(settings.aiProvider).label,
-                                        divider = true,
-                                    ) { go(ProfilePage.AI) }
+                                SettingsSection("工具与规则") {
+                                    SettingsItem("工具箱排序", Icons.Outlined.Reorder, "调整校园工具在工具箱中的先后", divider = true) { go(ProfilePage.TOOL_ORDER) }
                                     SettingsItem("综测规则参数", Icons.Outlined.Tune, "权重·等级线·达标线 可调") { editor = "comprehensive" }
                                 }
                                 SettingsSection("通知与权限") {
@@ -170,7 +171,7 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                         Column(Modifier.weight(1f)) {
                                             Text("一键生成备考提醒", color = InkDark, fontSize = 14.sp)
                                             Text(
-                                                "按结课前倒数第 N 节自动排考，参数可调",
+                                                "设定考试周，预览确认后写入，可加复习提醒",
                                                 color = InkGray,
                                                 fontSize = 11.sp,
                                             )
@@ -191,19 +192,19 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                 }
                             }
                             ProfilePage.WIDGETS -> WidgetStyleCenter(viewModel)
-                            ProfilePage.TOOLS -> com.fengkao.timetable.ui.tools.CampusToolsScreen(onTool)
+                            ProfilePage.TOOLS -> com.fengkao.timetable.ui.tools.CampusToolsScreen(onTool, settings.toolOrder)
                             ProfilePage.SCHEDULE -> {
-                                SettingsSection {
+                                SettingsSection("学期与时间") {
                                     SettingsItem("学期设置", Icons.Outlined.CalendarMonth, weekText, divider = true) { go(ProfilePage.TERM) }
-                                    SettingsItem("上课时间", Icons.Outlined.Schedule, divider = true) { go(ProfilePage.PERIODS) }
+                                    SettingsItem("上课时间", Icons.Outlined.Schedule) { go(ProfilePage.PERIODS) }
+                                }
+                                SettingsSection("课表显示") {
                                     SettingsItem("上课提醒", Icons.Outlined.Notifications, divider = true) { go(ProfilePage.REMINDERS) }
                                     SettingsSwitchItem("显示周末", Icons.Outlined.DateRange, "在课表中显示周六和周日",
                                         settings.showWeekend, viewModel::setShowWeekend)
                                 }
-                                SettingsSection {
-                                    SettingsItem("管理已添加课程", Icons.AutoMirrored.Outlined.List) { go(ProfilePage.COURSES) }
-                                }
-                                SettingsSection("分享课表") {
+                                SettingsSection("课程与分享") {
+                                    SettingsItem("管理已添加课程", Icons.AutoMirrored.Outlined.List, divider = true) { go(ProfilePage.COURSES) }
                                     SettingsItem("分享课表给室友", Icons.Outlined.CalendarMonth) { roomShare = true }
                                 }
                                 BackupActions(viewModel)
@@ -221,6 +222,7 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                             }
                             ProfilePage.REMINDERS -> ClassReminderSettings(settings, viewModel)
                             ProfilePage.EXAM_BATCH -> ExamBatchPage(viewModel)
+                            ProfilePage.TOOL_ORDER -> ToolOrderPage(settings, viewModel)
                             ProfilePage.COURSES -> CourseManagement(state, viewModel)
                             ProfilePage.AI -> AiSettingsPage(viewModel, settings)
                             ProfilePage.PERMISSIONS -> {
