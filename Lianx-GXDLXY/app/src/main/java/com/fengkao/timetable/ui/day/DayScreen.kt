@@ -74,6 +74,7 @@ internal fun DayScreen(
     campus: CampusPresentation,
     model: MainViewModel,
     onFocus: (String) -> Unit = {},
+    onListOverlayChange: (Boolean) -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val term = state.term ?: TermCalculator.autoTerm()
@@ -131,6 +132,14 @@ internal fun DayScreen(
     var sheet by rememberSaveable { mutableStateOf<DaySheetRoute?>(null) }
     var returnTo by rememberSaveable { mutableStateOf<DaySheetRoute?>(null) }
     var selectedTodoId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // 待办/备考「全部」为全屏二级页面，通知外层收起底部导航栏
+    androidx.compose.runtime.LaunchedEffect(sheet) {
+        onListOverlayChange(sheet == DaySheetRoute.TaskList || sheet == DaySheetRoute.ExamList)
+    }
+
+    // 二级页面拦截系统返回键，避免直接退出应用
+    androidx.activity.compose.BackHandler(enabled = sheet != null) { sheet = null }
 
 
 
@@ -223,8 +232,8 @@ internal fun DayScreen(
                         val marker = todayTimeline.indexOfFirst { it.end > nowTime }.let {
                             if (it < 0) todayTimeline.size else it
                         }
-                        // 优先展示当前及之后的课程；不足 3 条时回填前面的课程
-                        val maxRows = 3
+                        // 优先展示当前及之后的课程；不足 2 条时回填前面的课程
+                        val maxRows = 2
                         val startIndex = when {
                             todayTimeline.size <= maxRows -> 0
                             todayTimeline.size - marker < maxRows -> todayTimeline.size - maxRows
