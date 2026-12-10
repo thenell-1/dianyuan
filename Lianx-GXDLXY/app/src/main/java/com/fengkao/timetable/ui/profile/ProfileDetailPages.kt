@@ -26,7 +26,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengkao.timetable.BuildConfig
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.fengkao.timetable.ui.MainUiState
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.theme.*
@@ -194,32 +206,167 @@ internal fun TermManagementSection(state: MainUiState, model: MainViewModel, cur
     }
 }
 
+@Composable
+internal fun ToolOrderPage(settings: com.fengkao.timetable.data.local.AppSettings, model: MainViewModel) {
+    val order = settings.toolOrder
+    val persisted = if (order.isEmpty()) {
+        com.fengkao.timetable.ui.tools.DEFAULT_GRID_TOOLS
+    } else {
+        com.fengkao.timetable.ui.tools.DEFAULT_GRID_TOOLS.sortedBy {
+            order.indexOf(it.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE
+        }
+    }
+    var local by remember(persisted) { mutableStateOf(persisted) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragFromIndex by remember { mutableIntStateOf(-1) }
+    var dragToIndex by remember { mutableIntStateOf(-1) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val itemHeight = 54.dp
+    // 行高 + 8dp 间距，用于按整行换算拖动目标
+    val rowStepPx = with(LocalDensity.current) { (itemHeight + 8.dp).toPx() }
+
+    SettingsHint("长按条目拖动排序，其余条目平滑让位，松手后自动保存。")
+
+    Text(
+        "工具箱顺序",
+        color = InkGray,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+    )
+    // 拖动期间不重排列表，仅按位移让位，避免被拖行下方出现空白
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        local.forEachIndexed { index, tool ->
+            // 按工具名固定组合身份，重排后状态不串位
+            key(tool.name) {
+            val dragging = tool.name == draggingKey
+            val scale by animateFloatAsState(if (dragging) 1.03f else 1f, label = "toolOrderScale")
+            // 被拖行越过的行平滑移动一格
+            val shiftSteps = when {
+                dragging || draggingKey == null -> 0f
+                dragFromIndex < dragToIndex && index in (dragFromIndex + 1)..dragToIndex -> -1f
+                dragFromIndex > dragToIndex && index in dragToIndex until dragFromIndex -> 1f
+                else -> 0f
+            }
+            val shiftPx by animateFloatAsState(
+                targetValue = shiftSteps * rowStepPx,
+                animationSpec = tween(180),
+                label = "toolOrderShift",
+            )
+            val yOffset = if (dragging) dragOffset else shiftPx
+            val latest by rememberUpdatedState(local)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(itemHeight)
+                    .zIndex(if (dragging) 1f else 0f)
+                    // 先按位移布局，再绘制缩放与阴影，阴影才能跟随拖动
+                    .offset { IntOffset(0, yOffset.roundToInt()) }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        shadowElevation = if (dragging) 6.dp.toPx() else 0f
+                        shape = RoundedCornerShape(16.dp)
+                        clip = false
+                    }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CardWhite)
+                    .border(1.dp, GlassEdge, RoundedCornerShape(16.dp))
+                    // 以工具名作为手势 key：列表重排后重建，避免组合复用导致拖错行
+                    .pointerInput(tool.name) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                val i = latest.indexOfFirst { it.name == tool.name }
+                                draggingKey = tool.name
+                                dragFromIndex = i
+                                dragToIndex = i
+                                dragOffset = 0f
+                            },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                dragOffset += drag.y
+                                dragToIndex = (dragFromIndex + (dragOffset / rowStepPx).roundToInt())
+                                    .coerceIn(0, latest.lastIndex)
+                            },
+                            onDragEnd = {
+                                val from = dragFromIndex
+                                val to = dragToIndex
+                                draggingKey = null
+                                dragFromIndex = -1
+                                dragToIndex = -1
+                                dragOffset = 0f
+                                if (from >= 0 && to >= 0 && from != to) {
+                                    local = local.toMutableList().apply { add(to, removeAt(from)) }
+                                    model.setToolOrder(local.map { it.name })
+                                }
+                            },
+                            onDragCancel = {
+                                draggingKey = null
+                                dragFromIndex = -1
+                                dragToIndex = -1
+                                dragOffset = 0f
+                            },
+                        )
+                    }
+                    .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tool.title, Modifier.weight(1f), color = InkDark, fontSize = 14.sp)
+                    Icon(
+                        Icons.Outlined.DragHandle,
+                        contentDescription = "拖动排序",
+                        tint = InkGray,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            }
+        }
+}
+
 /**
- * 一键备考页面：按「结课前倒数第 N 节」批量排考，参数可调。
- * 本校考试多安排在结课前的最后两次课上，默认即倒数第 2 节、120 分钟、提前 3 天提醒。
+ * 一键备考页面：设定考试周 → 按工作日自动排定 → 逐条预览编辑 → 确认写入。
+ * 支持按课程勾选参与科目，可选生成考前 3 天、1 天复习提醒。
  */
 @Composable
 internal fun ExamBatchPage(model: MainViewModel) {
     val context = LocalContext.current
-    var leadPeriods by remember { mutableIntStateOf(2) }
+    val state by model.state.collectAsStateWithLifecycle()
+
+    val courses = remember(state.schedule?.courses) {
+        state.schedule?.courses.orEmpty().map { it.name }.distinct()
+    }
+    val selected = remember(courses) {
+        mutableStateMapOf<String, Boolean>().apply { courses.forEach { put(it, true) } }
+    }
+
+    var examStart by remember { mutableStateOf(java.time.LocalDate.now().plusDays(7)) }
+    var examEnd by remember { mutableStateOf(java.time.LocalDate.now().plusDays(13)) }
     var duration by remember { mutableIntStateOf(120) }
-    var remindDays by remember { mutableIntStateOf(3) }
-    var onlyMissing by remember { mutableStateOf(true) }
+    var reviewReminder by remember { mutableStateOf(true) }
+    val drafts = remember { mutableStateListOf<com.fengkao.timetable.data.todo.ExamDraft>() }
+    var editingIndex by remember { mutableIntStateOf(-1) }
 
-    SettingsHint("以每门课结课周的那次课为基准，自动排到结课前的倒数第几节；生成后可到「日程」逐条修改。")
+    fun pickDate(initial: java.time.LocalDate, onPick: (java.time.LocalDate) -> Unit) {
+        android.app.DatePickerDialog(
+            context,
+            { _, y, m, d -> onPick(java.time.LocalDate.of(y, m + 1, d)) },
+            initial.year, initial.monthValue - 1, initial.dayOfMonth,
+        ).show()
+    }
 
-    SettingsSection("开考节次") {
-        FlowRow(
+    SettingsHint("设定考试周后，系统按工作日每天两场（09:00 / 14:30）自动排定；生成后可逐条修改日期、时间、地点，确认后才写入日程。")
+
+    SettingsSection("考试周") {
+        Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            (1..4).forEach { n ->
-                FilterChip(
-                    selected = leadPeriods == n,
-                    onClick = { leadPeriods = n },
-                    label = { Text(if (n == 1) "最后一节" else "倒数第${n}节", fontSize = 12.sp) },
-                )
+            TextButton(onClick = { pickDate(examStart) { examStart = it } }) {
+                Text("开始 ${examStart.monthValue}月${examStart.dayOfMonth}日", fontSize = 12.sp)
+            }
+            Text("—", color = InkGray)
+            TextButton(onClick = { pickDate(examEnd) { examEnd = it } }) {
+                Text("结束 ${examEnd.monthValue}月${examEnd.dayOfMonth}日", fontSize = 12.sp)
             }
         }
     }
@@ -240,18 +387,21 @@ internal fun ExamBatchPage(model: MainViewModel) {
         }
     }
 
-    SettingsSection("提前提醒") {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(0, 1, 3, 7).forEach { d ->
-                FilterChip(
-                    selected = remindDays == d,
-                    onClick = { remindDays = d },
-                    label = { Text(if (d == 0) "开考时" else "提前${d}天", fontSize = 12.sp) },
-                )
+    SettingsSection("参与科目（${selected.count { it.value }}/${courses.size}）") {
+        if (courses.isEmpty()) {
+            SettingsHint("当前学期暂无课程，请先导入课表")
+        }
+        courses.forEach { name ->
+            val checked = selected[name] == true
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { selected[name] = !checked }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = checked, onCheckedChange = { selected[name] = it })
+                Text(state.settings.nameOverrides[name] ?: name, fontSize = 13.sp, color = InkDark)
             }
         }
     }
@@ -261,23 +411,127 @@ internal fun ExamBatchPage(model: MainViewModel) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = onlyMissing, onCheckedChange = { onlyMissing = it })
-            Text("跳过已有备考提醒的课程", fontSize = 12.sp, color = InkGray)
+            Checkbox(checked = reviewReminder, onCheckedChange = { reviewReminder = it })
+            Text("同时生成考前 3 天、1 天复习提醒", fontSize = 12.sp, color = InkGray)
         }
     }
 
     Button(
         onClick = {
-            model.generateExamReminders(leadPeriods, duration, remindDays, onlyMissing) { added, skipped ->
-                val message = when {
-                    added == 0 && skipped > 0 -> "没有新增：$skipped 门课已有备考提醒"
-                    added == 0 -> "当前学期没有可生成备考提醒的课程"
-                    skipped > 0 -> "已生成 $added 门课程的备考提醒，跳过 $skipped 门已有提醒"
-                    else -> "已生成 $added 门课程的备考提醒"
+            val picked = courses.filter { selected[it] == true }
+            when {
+                picked.isEmpty() -> Toast.makeText(context, "请先选择至少一门课程", Toast.LENGTH_SHORT).show()
+                examEnd.isBefore(examStart) -> Toast.makeText(context, "考试周结束日期不能早于开始日期", Toast.LENGTH_SHORT).show()
+                else -> {
+                    val generated = model.buildExamDrafts(examStart, examEnd, picked, duration)
+                    if (generated.isEmpty()) {
+                        Toast.makeText(context, "考试周内没有工作日，请调整区间", Toast.LENGTH_SHORT).show()
+                    } else {
+                        drafts.clear()
+                        drafts.addAll(generated)
+                    }
                 }
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         },
         modifier = Modifier.fillMaxWidth(),
-    ) { Text("为全部课程生成备考提醒") }
+    ) { Text(if (drafts.isEmpty()) "生成考试安排预览" else "重新生成预览") }
+
+    if (drafts.isNotEmpty()) {
+        SettingsSection("预览 · 共 ${drafts.size} 场") {
+            drafts.forEachIndexed { index, d ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            state.settings.nameOverrides[d.courseName] ?: d.courseName,
+                            color = InkDark,
+                            fontSize = 13.sp,
+                        )
+                        val timeText = "%02d:%02d".format(d.startHour, d.startMinute)
+                        val locationText = if (d.location.isNotBlank()) " · ${d.location}" else ""
+                        Text(
+                            "${d.date.monthValue}月${d.date.dayOfMonth}日 $timeText · ${d.durationMinutes}分钟$locationText",
+                            color = InkGray,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    TextButton(onClick = { editingIndex = index }) { Text("编辑") }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                val snapshot = drafts.toList()
+                model.saveExamDrafts(snapshot, reviewReminder) { exams, reviews ->
+                    val extra = if (reviews > 0) "、$reviews 条复习提醒" else ""
+                    Toast.makeText(context, "已保存 $exams 场考试$extra", Toast.LENGTH_LONG).show()
+                }
+                drafts.clear()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("确认保存") }
+    }
+
+    if (editingIndex in drafts.indices) {
+        DraftEditDialog(
+            draft = drafts[editingIndex],
+            onConfirm = { updated ->
+                drafts[editingIndex] = updated
+                editingIndex = -1
+            },
+            onDismiss = { editingIndex = -1 },
+        )
+    }
+}
+
+@Composable
+private fun DraftEditDialog(
+    draft: com.fengkao.timetable.data.todo.ExamDraft,
+    onConfirm: (com.fengkao.timetable.data.todo.ExamDraft) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var current by remember { mutableStateOf(draft) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑考试安排") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    current.courseName,
+                    color = InkDark,
+                    fontSize = 14.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, y, m, d -> current = current.copy(date = java.time.LocalDate.of(y, m + 1, d)) },
+                            current.date.year, current.date.monthValue - 1, current.date.dayOfMonth,
+                        ).show()
+                    }) { Text("日期 ${current.date.monthValue}月${current.date.dayOfMonth}日", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        android.app.TimePickerDialog(
+                            context,
+                            { _, hour, minute -> current = current.copy(startHour = hour, startMinute = minute) },
+                            current.startHour, current.startMinute, true,
+                        ).show()
+                    }) { Text("时间 %02d:%02d".format(current.startHour, current.startMinute), fontSize = 12.sp) }
+                }
+                OutlinedTextField(
+                    value = current.location,
+                    onValueChange = { current = current.copy(location = it) },
+                    label = { Text("考场（可留空）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(current) }) { Text("完成") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        containerColor = CardWhite,
+    )
 }
