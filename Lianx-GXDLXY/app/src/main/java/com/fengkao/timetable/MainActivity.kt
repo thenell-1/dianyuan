@@ -98,7 +98,7 @@ private fun AppRoot(viewModel: MainViewModel) {
                 }
             }
 
-            else -> MainScaffold(viewModel)
+            else -> MainScaffold(viewModel, startupReady = !showSplash)
         }
 
         if (showSplash) {

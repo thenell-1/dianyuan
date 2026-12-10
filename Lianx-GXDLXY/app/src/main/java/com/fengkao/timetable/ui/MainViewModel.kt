@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fengkao.timetable.TimetableApp
+import com.fengkao.timetable.BuildConfig
 import com.fengkao.timetable.data.ClassReminderKind
 import com.fengkao.timetable.data.local.ScheduleBackup
 import com.fengkao.timetable.data.local.ScheduleShareCodec
@@ -78,6 +79,16 @@ data class MainUiState(
     val termWeeks: Int get() = settings.effectiveTermWeeks(schedule)
 }
 
+/** 应用更新界面状态。info 非空即检测到更高版本。 */
+data class UpdateUiState(
+    val info: com.fengkao.timetable.data.update.AppUpdateInfo? = null,
+    val checking: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val dismissedThisSession: Boolean = false,
+    val message: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val container get() = (getApplication() as TimetableApp).container
@@ -89,6 +100,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val weather get() = container.weather.current
     internal val grades get() = container.grades.flow
     internal suspend fun refreshWeather() = container.weather.refresh()
+
+    // ---------------------------------------------------------------- 应用更新
+    private val _updateState = MutableStateFlow(UpdateUiState())
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+    private var updateChecked = false
+
+    /**
+     * 检查更新。启动时调用一次（[manual] = false），「我的」页手动点按传 true 以显示结果提示。
+     * 仅当远端 versionCode 大于当前包时才填充 [UpdateUiState.info]。
+     */
+    fun checkForUpdate(manual: Boolean = false) = viewModelScope.launch {
+        if (!manual) {
+            if (updateChecked) return@launch
+            updateChecked = true
+        } else {
+            _updateState.update { it.copy(checking = true, message = null) }
+        }
+        val info = container.update.checkLatest()
+        val skipped = container.settings.first().skippedUpdateVersionCode
+        _updateState.update { st ->
+            when {
+                info == null ->
+                    st.copy(checking = false, message = if (manual) "检查失败，请检查网络后重试" else st.message)
+                info.versionCode <= BuildConfig.VERSION_CODE ->
+                    st.copy(checking = false, info = null, message = if (manual) "当前已是最新版本 v${BuildConfig.VERSION_NAME}" else st.message)
+                // 启动自动检查时，用户已「跳过」的版本不再打扰；手动检查则照常提示
+                !manual && info.versionCode <= skipped ->
+                    st.copy(checking = false, info = null, message = null)
+                else -> st.copy(checking = false, info = info, message = null)
+            }
+        }
+    }
+
+    /** 「稍后」：本次启动不再弹出（不落盘，下次启动仍会检查）。 */
+    fun dismissUpdateForSession() {
+        _updateState.update { it.copy(dismissedThisSession = true) }
+    }
+
+    /** 从「我的」页主动打开更新对话框（若已检测到新版本）。 */
+    fun presentUpdateDialog() {
+        _updateState.update { it.copy(dismissedThisSession = false) }
+    }
+
+    /** 「跳过此版本」：持久化记录，之后该版本及更旧版本不再弹窗。 */
+    fun skipUpdateVersion() {
+        val code = _updateState.value.info?.versionCode ?: return
+        _updateState.update { it.copy(info = null, dismissedThisSession = true) }
+        viewModelScope.launch { container.settings.setSkippedUpdateVersion(code) }
+    }
+
+    /** 应用内下载并调起安装。未授予安装权限时跳转授权页并给出提示。 */
+    fun downloadAndInstallUpdate() = viewModelScope.launch {
+        val info = _updateState.value.info ?: return@launch
+        if (!container.update.canInstallPackages()) {
+            _updateState.update { it.copy(message = "请先允许「安装未知来源应用」，授权后返回再点更新") }
+            container.update.openInstallSettings()
+            return@launch
+        }
+        _updateState.update { it.copy(downloading = true, progress = 0f, message = null) }
+        val file = container.update.download(info) { p ->
+            _updateState.update { it.copy(progress = p) }
+        }
+        _updateState.update { it.copy(downloading = false) }
+        if (file == null) {
+            _updateState.update { it.copy(message = "下载失败，请检查网络，或改用夸克网盘下载") }
+            return@launch
+        }
+        runCatching { container.update.install(file) }
+            .onFailure { _updateState.update { it.copy(message = "安装失败：${it.message}") } }
+    }
+
+    fun clearUpdateMessage() {
+        _updateState.update { it.copy(message = null) }
+    }
+
     init {
         viewModelScope.launch {
             bootstrap().join()

@@ -21,6 +21,7 @@ class AppContainer(context: Context) {
     val changes = CourseChangeStore(appContext)
     val notes = CourseNoteStore(appContext)
     val todos = CampusTodoStore(appContext)
+    internal val update = com.fengkao.timetable.data.update.AppUpdateRepository(appContext)
 }
 
 class TimetableApp : Application() {

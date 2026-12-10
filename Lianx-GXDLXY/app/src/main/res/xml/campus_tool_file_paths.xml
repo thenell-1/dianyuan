@@ -1,5 +1,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="selected_tool_exports" path="campus-image-tools/" />
     <cache-path name="tool_docs" path="tool-docs/" />
+    <cache-path name="app_updates" path="updates/" />
     <files-path name="doc_box" path="docbox/" />
 </paths>

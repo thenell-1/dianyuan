@@ -89,6 +89,8 @@ data class AppSettings(
     val aiModel: String = "",
     /** 首次启动权限引导是否已看过/跳过 */
     val permissionGuideSeen: Boolean = false,
+    /** 用户「跳过此版本」的更新版本号；启动弹窗时低于等于该值的版本不再打扰 */
+    val skippedUpdateVersionCode: Int = 0,
 ) {
     fun customTermStart(term: TermSpec): LocalDate? {
         val custom = customTermStarts[term.storageKey]?.toLongOrNull()
@@ -171,6 +173,7 @@ class SettingsStore(private val context: Context) {
         val aiBaseUrl = stringPreferencesKey("ai_base_url")
         val aiModel = stringPreferencesKey("ai_model")
         val permissionGuideSeen = booleanPreferencesKey("permission_guide_seen")
+        val skippedUpdateVersionCode = intPreferencesKey("skipped_update_version_code")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -245,6 +248,7 @@ class SettingsStore(private val context: Context) {
             aiBaseUrl = p[Keys.aiBaseUrl].orEmpty(),
             aiModel = p[Keys.aiModel].orEmpty(),
             permissionGuideSeen = p[Keys.permissionGuideSeen] ?: false,
+            skippedUpdateVersionCode = p[Keys.skippedUpdateVersionCode] ?: 0,
         )
     }
 
@@ -475,5 +479,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setPermissionGuideSeen() = context.dataStore.edit {
         it[Keys.permissionGuideSeen] = true
+    }
+
+    /** 记录用户「跳过此版本」的版本号，之后启动不再弹窗提醒该版本及更旧版本 */
+    suspend fun setSkippedUpdateVersion(code: Int) = context.dataStore.edit {
+        it[Keys.skippedUpdateVersionCode] = code
     }
 }

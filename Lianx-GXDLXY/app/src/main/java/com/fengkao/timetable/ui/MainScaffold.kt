@@ -136,8 +136,22 @@ val LocalArrangeMode = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /** 主框架：内容 + 悬浮液态玻璃底栏（backdrop 实时折射课程内容） */
 @Composable
-fun MainScaffold(viewModel: MainViewModel) {
+fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val update by viewModel.updateState.collectAsStateWithLifecycle()
+    // 启动动画结束后才检查更新，不阻塞启动
+    LaunchedEffect(startupReady) {
+        if (startupReady) viewModel.checkForUpdate()
+    }
+    val showUpdateDialog = update.info != null && !update.dismissedThisSession
+    if (showUpdateDialog) {
+        UpdateDialog(
+            state = update,
+            onUpdate = { viewModel.downloadAndInstallUpdate() },
+            onLater = { viewModel.dismissUpdateForSession() },
+            onSkip = { viewModel.skipUpdateVersion() },
+        )
+    }
     val campus = rememberCampusPresentation(state)
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
@@ -332,6 +346,7 @@ fun MainScaffold(viewModel: MainViewModel) {
                 },
                 agendaGuide = agendaGuide,
                 backdrop = backdrop,
+                profileHasUpdate = update.info != null,
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
                     .navigationBarsPadding()
@@ -354,6 +369,7 @@ private fun GlassBottomBar(
     onTabSelected: (Int) -> Unit,
     agendaGuide: GuideMessage?,
     backdrop: Backdrop,
+    profileHasUpdate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tabsBackdrop = rememberLayerBackdrop()
@@ -530,6 +546,7 @@ private fun GlassBottomBar(
                         SelectableTab(
                             tab, selected == tab.ordinal, onTabSelected, Modifier.weight(1f),
                             guide = agendaGuide.takeIf { tab == DongdianTab.Day },
+                            showDot = profileHasUpdate && tab == DongdianTab.Profile,
                         )
                     }
                 }
@@ -604,6 +621,7 @@ private fun TabContent(
     label: String,
     tint: Color,
     modifier: Modifier = Modifier,
+    showDot: Boolean = false,
 ) {
     val pressScale = LocalTabPressScale.current
     Column(
@@ -615,7 +633,17 @@ private fun TabContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(23.dp))
+        Box {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(23.dp))
+            if (showDot) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(7.dp)
+                        .background(Color(0xFFE11D48), androidx.compose.foundation.shape.CircleShape)
+                )
+            }
+        }
         Spacer(Modifier.height(3.dp))
         Text(label, fontSize = 11.sp, color = tint, fontWeight = FontWeight.SemiBold)
     }
@@ -628,6 +656,7 @@ private fun SelectableTab(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     guide: GuideMessage? = null,
+    showDot: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val background = if (selected) GlassSelectedColor.copy(alpha = 0.78f) else Color.Transparent
@@ -640,6 +669,7 @@ private fun SelectableTab(
                 .selectable(selected, interactionSource = interaction, indication = null, role = Role.Tab) {
                     onSelected(tab.ordinal)
                 },
+            showDot = showDot,
         )
     }
 }

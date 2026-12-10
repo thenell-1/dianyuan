@@ -1,0 +1,8 @@
+{
+  "versionCode": 4,
+  "versionName": "1.0.3",
+  "apkUrl": "https://github.com/thenell-1/dianyuan/releases/download/v1.0.3/dianyuan-1.0.3.apk",
+  "quarkUrl": "https://pan.quark.cn/s/2e374b16465f",
+  "changelog": "1. 新增检查更新：启动时自动检测，可在「我的 → 关于与支持」手动检查\n2. 支持应用内下载并安装新版本\n3. 访问不了 GitHub 时，可一键改用夸克网盘下载",
+  "force": false
+}

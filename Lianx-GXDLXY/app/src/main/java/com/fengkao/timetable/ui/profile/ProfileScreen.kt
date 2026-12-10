@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fengkao.timetable.ui.theme.InkDark
+import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.InkGray
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fengkao.timetable.BuildConfig
 import com.fengkao.timetable.data.TermCalculator
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.discover.DiscoverScreen
@@ -30,6 +32,7 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
     onNestedChange: (Boolean) -> Unit = {},
     onTool: (com.fengkao.timetable.ui.tools.CampusToolRoute) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val update by viewModel.updateState.collectAsStateWithLifecycle()
     val pageStates = rememberSaveableStateHolder()
     var stack by rememberSaveable { mutableStateOf(listOf(ProfilePage.HOME.name)) }
     // 净化历史栈：旧版本持久化的 MANAGEMENT 等已删除页面键会让标题兜底成「我的」
@@ -109,6 +112,25 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                     SettingsItem("提醒与权限", Icons.Outlined.Notifications, "通知、精确闹钟、电池优化") { go(ProfilePage.PERMISSIONS) }
                                 }
                                 SettingsSection("关于与支持") {
+                                    SettingsItem(
+                                        "检查更新",
+                                        Icons.Outlined.Refresh,
+                                        subtitle = if (update.info != null) {
+                                            "发现新版本 v${update.info?.versionName}"
+                                        } else {
+                                            "当前版本 v${BuildConfig.VERSION_NAME}"
+                                        },
+                                        value = when {
+                                            update.checking -> "检查中…"
+                                            update.info != null -> "去更新"
+                                            else -> update.message
+                                        },
+                                        valueColor = if (update.info != null) BrandGreen else InkGray,
+                                        divider = true,
+                                    ) {
+                                        if (update.info != null) viewModel.presentUpdateDialog()
+                                        else viewModel.checkForUpdate(manual = true)
+                                    }
                                     SettingsItem("关于与开源致谢", Icons.Outlined.Info) { go(ProfilePage.ABOUT) }
                                 }
                             }
