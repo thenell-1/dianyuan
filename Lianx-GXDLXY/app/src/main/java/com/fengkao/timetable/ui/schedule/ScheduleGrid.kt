@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fengkao.timetable.data.holiday.HolidayData
 import com.fengkao.timetable.data.model.CourseBlock
 import com.fengkao.timetable.data.model.PeriodTime
 import com.fengkao.timetable.data.todo.CampusTodo
@@ -156,6 +157,14 @@ fun ScheduleGrid(
                 val isToday = today != null && today == date
                 val hasExamOnDay = weekExams.any { it.deadlineDate == date }
                 val isWeekend = day >= 6
+                // 休/班：法定假日本身一律为「休」；「班」仅用于国务院补班日且当天确有课的情况
+                val holiday = HolidayData.holidayOn(date)
+                val hasClass = weekCourses.any { it.dayOfWeek == day }
+                val holidayBadge: String? = when {
+                    holiday != null -> "休"
+                    HolidayData.isMakeupWorkday(date) && hasClass -> "班"
+                    else -> null
+                }
                 val dayColor = when {
                     hasExamOnDay -> Color(0xFFE11D48)
                     isToday -> BrandGreen
@@ -166,7 +175,14 @@ fun ScheduleGrid(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(if (isToday) BrandGreenSoft else Color.Transparent),
+                        .background(
+                            when {
+                                isToday -> BrandGreenSoft
+                                holidayBadge == "休" -> BrandGreenSoft.copy(alpha = 0.45f)
+                                holidayBadge == "班" -> Color(0x1AEA8C1B)
+                                else -> Color.Transparent
+                            }
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -190,18 +206,30 @@ fun ScheduleGrid(
                             },
                         )
                         Spacer(Modifier.height(2.dp))
-                        Box(
-                            Modifier
-                                .size(3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        hasExamOnDay -> Color(0xFFE11D48)
-                                        isToday -> BrandGreen
-                                        else -> InkGray.copy(alpha = 0.35f)
-                                    }
-                                )
-                        )
+                        when {
+                            // 考试日优先显示红点
+                            hasExamOnDay -> Box(
+                                Modifier
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE11D48))
+                            )
+                            holidayBadge != null -> Text(
+                                holidayBadge,
+                                fontSize = 7.5.sp,
+                                lineHeight = 8.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (holidayBadge == "休") BrandGreen else Color(0xFFEA8C1B),
+                            )
+                            else -> Box(
+                                Modifier
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isToday) BrandGreen else InkGray.copy(alpha = 0.35f)
+                                    )
+                            )
+                        }
                     }
                 }
             }
