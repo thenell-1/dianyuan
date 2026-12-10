@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 全局强制 HTTPS，仅信任系统预置根证书，防止抓包工具（Charles/Fiddler）中间人窃取教务登录会话 -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!--
+        我校（广西电力职业技术学院）强智教务跳转链会把请求降级到明文 HTTP：
+          https://jw.gxdlxy.com/  →302→  http://ids.gxdlxy.com/authserver/login?service=http://jw.gxdlxy.com/...
+        金智 CAS 登录页（ids.gxdlxy.com）与登录回跳（jw.gxdlxy.com）均为 http://。
+        仅对我校域名精确放行明文，其余域名仍受 base-config 约束，不放松全局安全。
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">gxdlxy.com</domain>
+    </domain-config>
+</network-security-config>

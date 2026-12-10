@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_glass_fill" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_glass_day" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/widget_glass_border" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_glass_edge" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="11dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" ><TextView android:id="@+id/widget_focus_header" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:text="近日课程" android:textStyle="bold"/></LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="7dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@+id/widget_near_today_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:text="今天" android:textStyle="bold"/>
+    <LinearLayout android:id="@+id/widget_near_today_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="3dp" />
+</LinearLayout>
+            <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginHorizontal="8dp" android:src="@drawable/widget_glass_dashes" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@+id/widget_near_tomorrow_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:text="明天" android:textStyle="bold"/>
+    <LinearLayout android:id="@+id/widget_near_tomorrow_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="3dp" />
+</LinearLayout>
+        </LinearLayout>
+
+    </LinearLayout>
+</FrameLayout>

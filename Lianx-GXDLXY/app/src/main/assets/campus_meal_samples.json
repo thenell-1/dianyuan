@@ -1,0 +1,11 @@
+[
+  {"name":"鸡腿盖饭","category":"食堂","price":13,"taste":"家常"},
+  {"name":"玉米排骨汤饭","category":"食堂","price":15,"taste":"清淡"},
+  {"name":"食堂砂锅米线","category":"食堂","price":14,"taste":"辣"},
+  {"name":"番茄牛腩饭","category":"外卖","price":23,"taste":"家常"},
+  {"name":"馄饨加小菜","category":"外卖","price":18,"taste":"清淡"},
+  {"name":"麻辣拌","category":"外卖","price":22,"taste":"辣"},
+  {"name":"三鲜水饺","category":"饭店","price":24,"taste":"家常"},
+  {"name":"菌菇砂锅","category":"饭店","price":31,"taste":"清淡"},
+  {"name":"石锅拌饭","category":"饭店","price":29,"taste":"辣"}
+]

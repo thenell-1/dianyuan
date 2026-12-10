@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">电院</string>
+    <string name="widget_vday_label">竖版今日课表</string>
+    <string name="widget_vday_description">竖版大号粉彩课程卡片，清晰展示第几周、实时天气与今日全部课程</string>
+    <string name="widget_2x2_label">今日课程</string>
+    <string name="widget_2x2_description">一眼看到下一节课、倒计时和教室</string>
+    <string name="widget_4x2_label">近日课程</string>
+    <string name="widget_4x4_label">一周课程</string>
+    <string name="widget_focus_label">日视图</string>
+    <string name="widget_focus_description">聚焦当前或下一节课，显示节次、地点和倒计时</string>
+    <string name="widget_4x4_description">本周节次与今日列</string>
+    <string name="widget_loading">正在读取课表</string>
+    <string name="widget_4x2_description">今天剩余课程、明日预告和早八标记</string>
+</resources>

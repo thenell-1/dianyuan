@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标前景占位：108dp 画布，图形收敛在 66dp 安全区内，替换为自有 Logo 时保持该比例 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 圆角底板 -->
+    <path
+        android:fillColor="#E9EEF6"
+        android:pathData="M40,30h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10h-28a10,10 0 0 1 -10,-10v-28a10,10 0 0 1 10,-10z" />
+
+    <!-- 三行日程条，示意“课表”语义 -->
+    <path
+        android:fillColor="#082047"
+        android:pathData="M38,42h32v4.5h-32z M38,52h32v4.5h-32z M38,62h18v4.5h-18z" />
+</vector>

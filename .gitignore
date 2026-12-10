@@ -27,3 +27,28 @@ dist-ssr
 .trae/
 .screenshots/
 .trae-html-share-packages/
+.workbuddy/
+
+# 临时截图、UI dump 与调试产物
+_*.png
+_*.xml
+_zoom*.png
+
+# 草稿与归档目录
+_draft/
+_drafts/
+.archive/
+release-*/
+
+# 安装包与签名（仅本地保存）
+*.apk
+keystore.properties
+local.properties
+*.jks
+*.keystore
+
+# Android 构建缓存
+Lianx-GXDLXY/.gradle/
+Lianx-GXDLXY/.kotlin/
+Lianx-GXDLXY/.verify/
+**/build/
