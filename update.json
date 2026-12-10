@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
-  "apkUrl": "https://github.com/thenell-1/dianyuan/releases/download/v1.0.3/dianyuan-1.0.3.apk",
+  "versionCode": 5,
+  "versionName": "1.0.0-beta",
+  "apkUrl": "https://github.com/thenell-1/dianyuan/releases/download/v1.0.0-beta/dianyuan-1.0.0-beta.apk",
   "quarkUrl": "https://pan.quark.cn/s/2e374b16465f",
-  "changelog": "1. 新增检查更新：启动时自动检测，可在「我的 → 关于与支持」手动检查\n2. 支持应用内下载并安装新版本\n3. 访问不了 GitHub 时，可一键改用夸克网盘下载",
+  "changelog": "1. 修复「全部待办 / 全部备考提醒」课程名首字被裁剪、字体重影\n2. 关闭字体仿粗体合成，减少主题字体下的笔画重叠\n3. 新增应用内检查更新与下载安装\n4. 版本统一为 1.0.0-beta",
   "force": false
 }
