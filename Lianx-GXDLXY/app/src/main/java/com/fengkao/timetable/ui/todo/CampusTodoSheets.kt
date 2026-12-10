@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -722,22 +723,18 @@ internal fun TodoLibrarySheet(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggle(todo)
                     })
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                        TextButton(
-                            onClick = { onSelect(todo) },
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(todo.title, color = InkDark, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                val detail = listOf(
-                                    todo.deadlineMillis?.let { todo.formattedDeadline() }.orEmpty(),
-                                    todo.location,
-                                    todo.reminderSummary().takeIf { it != "不提醒" }.orEmpty(),
-                                    if (todo.done) "已完成" else "",
-                                ).filter(String::isNotBlank).joinToString(" · ")
-                                if (detail.isNotBlank()) Text(detail, color = InkGray, fontSize = 12.5.sp)
-                            }
-                        }
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 4.dp)
+                            .clickable { onSelect(todo) }
+                    ) {
+                        Text(todo.title, color = InkDark, fontWeight = FontWeight.Normal, fontSize = 15.sp)
+                        val detail = listOf(
+                            todo.deadlineMillis?.let { todo.formattedDeadline() }.orEmpty(),
+                            todo.location,
+                            todo.reminderSummary().takeIf { it != "不提醒" }.orEmpty(),
+                            if (todo.done) "已完成" else "",
+                        ).filter(String::isNotBlank).joinToString(" · ")
+                        if (detail.isNotBlank()) Text(detail, color = InkGray, fontSize = 12.5.sp)
                     }
                     TextButton(onClick = { onEdit(todo) }) { Text("编辑") }
                 }
@@ -768,7 +765,7 @@ private fun TodoSheet(title: String, dismiss: () -> Unit, content: @Composable C
         containerColor = SheetColor) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, color = InkDark, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = InkDark, fontSize = 22.sp, fontWeight = FontWeight.Normal)
             content()
         }
     }

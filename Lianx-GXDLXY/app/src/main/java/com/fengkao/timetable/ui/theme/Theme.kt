@@ -3,12 +3,14 @@ package com.fengkao.timetable.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,14 +58,17 @@ private fun darkSchemeOf(): ColorScheme = darkColorScheme(
     error = Color(0xFFFF6B61),
 )
 
+// 关闭「仿粗体」合成：部分系统主题字体没有真正的粗体字重，
+// 安卓强行加粗会使中文字形笔画重叠、发虚（尤其标题与课程名）。
+// 这里统一禁用字体合成，字体有粗体时正常使用，没有时回退到常规字重而非叠加描边。
 private val AppTypography = Typography(
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
-    labelMedium = TextStyle(fontSize = 12.sp),
-    labelSmall = TextStyle(fontSize = 11.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, fontSynthesis = FontSynthesis.None),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, fontSynthesis = FontSynthesis.None),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, fontSynthesis = FontSynthesis.None),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontSynthesis = FontSynthesis.None),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontSynthesis = FontSynthesis.None),
+    labelMedium = TextStyle(fontSize = 12.sp, fontSynthesis = FontSynthesis.None),
+    labelSmall = TextStyle(fontSize = 11.sp, fontSynthesis = FontSynthesis.None),
 )
 
 private val AppShapes = Shapes(
@@ -116,6 +122,13 @@ fun TimetableTheme(content: @Composable () -> Unit) {
         colorScheme = if (dark) darkSchemeOf() else lightSchemeOf(),
         typography = AppTypography,
         shapes = AppShapes,
-        content = content,
-    )
+    ) {
+        // 让普通 Text（未显式指定 style）也继承「不做仿粗体」，
+        // 避免页面里零散的 fontWeight = Bold 再次触发笔画重叠。
+        CompositionLocalProvider(
+            LocalTextStyle provides LocalTextStyle.current.copy(fontSynthesis = FontSynthesis.None),
+        ) {
+            content()
+        }
+    }
 }
