@@ -57,6 +57,8 @@ data class AppSettings(
     val showWeekend: Boolean = false,
     /** 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据） */
     val hiddenCourses: Set<String> = emptySet(),
+    /** 工具箱自定义排序（CampusTool.name 列表；空表示默认顺序） */
+    val toolOrder: List<String> = emptyList(),
     /** 桌面 Widget 课程显示简称（课名→简称） */
     val nameOverrides: Map<String, String> = emptyMap(),
     /** 每门课的本地标签：类型 / 学分 / 硬核标记（统计页画像用） */
@@ -70,8 +72,8 @@ data class AppSettings(
     /** 统计页「空闲时间块分析」：用户手动添加的每周重复事务占用 */
     val busyBlocks: List<BusyBlock> = emptyList(),
     val customTermStarts: Map<String, String> = emptyMap(),
-    val remindBefore: Boolean = false,
-    val remindAtStart: Boolean = false,
+    val remindBefore: Boolean = true,
+    val remindAtStart: Boolean = true,
     val remindEarly: Boolean = false,
     val exams: List<ExamNote> = emptyList(),
     val onboardingStep: OnboardingStep? = null,
@@ -161,6 +163,7 @@ class SettingsStore(private val context: Context) {
         val termWeeks = intPreferencesKey("term_weeks")
         val showWeekend = booleanPreferencesKey("show_weekend")
         val hiddenCourses = stringPreferencesKey("hidden_courses_json")
+        val toolOrder = stringPreferencesKey("tool_order_json")
         val nameOverrides = stringPreferencesKey("name_overrides_json")
         val courseMeta = stringPreferencesKey("course_meta_json")
         val tuitionFee = intPreferencesKey("tuition_fee")
@@ -194,8 +197,8 @@ class SettingsStore(private val context: Context) {
             onboardingStep = OnboardingStep.entries.firstOrNull { it.name == p[Keys.onboardingStep] },
             toolsTipSeen = p[Keys.toolsTipSeen] ?: false,
             widgetsTipSeen = p[Keys.widgetsTipSeen] ?: false,
-            remindBefore = p[Keys.remindBefore] ?: false,
-            remindAtStart = p[Keys.remindAtStart] ?: false,
+            remindBefore = p[Keys.remindBefore] ?: true,
+            remindAtStart = p[Keys.remindAtStart] ?: true,
             remindEarly = p[Keys.remindEarly] ?: false,
             exams = examsFrom(p[Keys.exams]),
             termWeeks = (p[Keys.termWeeks] ?: 16).coerceIn(4, 30),
@@ -204,6 +207,9 @@ class SettingsStore(private val context: Context) {
                 ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
                 ?.toSet()
                 ?: emptySet(),
+            toolOrder = p[Keys.toolOrder]
+                ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
+                ?: emptyList(),
             courseMeta = p[Keys.courseMeta]
                 ?.let { raw ->
                     runCatching {
@@ -364,6 +370,11 @@ class SettingsStore(private val context: Context) {
     suspend fun setHiddenCourses(hidden: Set<String>) = context.dataStore.edit {
         if (hidden.isEmpty()) it.remove(Keys.hiddenCourses)
         else it[Keys.hiddenCourses] = json.encodeToString(HIDDEN_SERIALIZER, hidden.toList())
+    }
+
+    suspend fun setToolOrder(order: List<String>) = context.dataStore.edit {
+        if (order.isEmpty()) it.remove(Keys.toolOrder)
+        else it[Keys.toolOrder] = json.encodeToString(HIDDEN_SERIALIZER, order)
     }
 
     /** 设置课程标签（类型/学分/硬核） */
