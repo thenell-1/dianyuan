@@ -3,7 +3,7 @@ package com.fengkao.timetable.ui.profile
 internal enum class ProfilePage(val title: String) {
     HOME("我的"), IMPORT("课表管理"), WIDGETS("桌面小组件"), TOOLS("校园工具箱"),
     SCHEDULE("课程表设置"), TERM("学期设置"), PERIODS("上课时间"), COURSES("管理已添加课程"),
-    REMINDERS("上课提醒"), EXAM_BATCH("一键备考提醒"),
+    REMINDERS("上课提醒"), EXAM_BATCH("一键备考提醒"), TOOL_ORDER("工具箱排序"),
     AI("AI 提炼设置"), PERMISSIONS("提醒与权限"),
     ABOUT("关于"), LICENSES("开源许可"), INSIGHTS("课表统计")
 }
