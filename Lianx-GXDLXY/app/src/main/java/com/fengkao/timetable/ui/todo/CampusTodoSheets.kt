@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,11 +30,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.fengkao.timetable.data.CampusZone
 import com.fengkao.timetable.data.TermCalculator
 import com.fengkao.timetable.data.todo.CampusTodo
@@ -697,6 +703,7 @@ private fun DetailInfoRow(
 
 private fun clockText(minutes: Int): String = LocalTime.of(minutes / 60, minutes % 60).format(clockFormat)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TodoLibrarySheet(
     examsOnly: Boolean,
@@ -713,60 +720,113 @@ internal fun TodoLibrarySheet(
     val now = System.currentTimeMillis()
     val items = todos.filter { (it.category == TodoCategory.EXAM) == examsOnly }
         .sortedWith(CampusTodo.sortComparator(now))
-    var deleting by remember { mutableStateOf<CampusTodo?>(null) }
-    TodoSheet(if (examsOnly) "全部备考提醒" else "全部待办", onDismiss) {
+    TodoSheet(
+        title = if (examsOnly) "全部备考提醒" else "全部待办",
+        dismiss = onDismiss,
+        bottomBar = {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            ) { Text(if (examsOnly) "添加备考提醒" else "添加待办") }
+        },
+    ) {
         if (items.isEmpty()) Text(if (examsOnly) "还没有添加考试" else "还没有添加待办", color = InkGray)
         items.forEach { todo ->
-            Column(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(todo.done, onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggle(todo)
-                    })
-                    Column(
-                        Modifier.weight(1f).padding(vertical = 4.dp)
-                            .clickable { onSelect(todo) }
-                    ) {
-                        Text(todo.title, color = InkDark, fontWeight = FontWeight.Normal, fontSize = 15.sp)
-                        val detail = listOf(
-                            todo.deadlineMillis?.let { todo.formattedDeadline() }.orEmpty(),
-                            todo.location,
-                            todo.reminderSummary().takeIf { it != "不提醒" }.orEmpty(),
-                            if (todo.done) "已完成" else "",
-                        ).filter(String::isNotBlank).joinToString(" · ")
-                        if (detail.isNotBlank()) Text(detail, color = InkGray, fontSize = 12.5.sp)
+            key(todo.id) {
+                val maxOffsetPx = with(LocalDensity.current) { 90.dp.toPx() }
+                var offsetX by remember { mutableFloatStateOf(0f) }
+                Box(Modifier.fillMaxWidth()) {
+                    // 左滑露出的操作区（约 1/4 行宽），点击才真正删除
+                    // 仅在左滑时绘制删除层，避免未滑动时透出红色影响观感
+                    if (offsetX < 0f) {
+                        Row(
+                            Modifier.matchParentSize(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .width(90.dp)
+                                    .background(Color(0xFFE5484D))
+                                    .clickable {
+                                        offsetX = 0f
+                                        onDelete(todo)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("删除", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
-                    TextButton(onClick = { onEdit(todo) }) { Text("编辑") }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .offset { IntOffset(offsetX.roundToInt(), 0) }
+                            .draggable(
+                                orientation = Orientation.Horizontal,
+                                state = rememberDraggableState { delta ->
+                                    offsetX = (offsetX + delta).coerceIn(-maxOffsetPx, 0f)
+                                },
+                                onDragStopped = {
+                                    offsetX = if (offsetX < -maxOffsetPx * 0.4f) -maxOffsetPx else 0f
+                                },
+                            )
+                            .background(SheetColor)
+                            .clickable {
+                                if (offsetX < 0f) offsetX = 0f else onEdit(todo)
+                            },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(todo.done, onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggle(todo)
+                            })
+                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                                Text(todo.title, color = InkDark, fontWeight = FontWeight.Normal, fontSize = 15.sp)
+                                val detail = listOf(
+                                    todo.deadlineMillis?.let { todo.formattedDeadline() }.orEmpty(),
+                                    todo.location,
+                                    todo.reminderSummary().takeIf { it != "不提醒" }.orEmpty(),
+                                    if (todo.done) "已完成" else "",
+                                ).filter(String::isNotBlank).joinToString(" · ")
+                                if (detail.isNotBlank()) Text(detail, color = InkGray, fontSize = 12.5.sp)
+                            }
+                            if (!examsOnly && !todo.done) {
+                                TextButton(onClick = { onFocus(todo.title) }) { Text("专注", fontSize = 12.sp) }
+                            }
+                        }
+                        HorizontalDivider(color = GlassEdge)
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (!examsOnly && !todo.done) TextButton(onClick = { onFocus(todo.title) }) { Text("开始专注") }
-                    TextButton(onClick = { deleting = todo }) { Text("删除", color = MaterialTheme.colorScheme.error) }
-                }
-                HorizontalDivider(color = GlassEdge)
             }
         }
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(if (examsOnly) "添加备考提醒" else "添加待办") }
-    }
-    deleting?.let { todo ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(if (examsOnly) "删除考试？" else "删除待办？") },
-            text = { Text(todo.title) },
-            confirmButton = { TextButton(onClick = { onDelete(todo); deleting = null }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
-        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetColor) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, color = InkDark, fontSize = 22.sp, fontWeight = FontWeight.Normal)
-            content()
+private fun TodoSheet(
+    title: String,
+    dismiss: () -> Unit,
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // 独立二级页面：全屏覆盖，自然遮住底部导航栏
+    Surface(Modifier.fillMaxSize(), color = CardWhite) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = dismiss) { Icon(Icons.Outlined.ArrowBack, contentDescription = "返回") }
+                Text(title, color = InkDark, fontSize = 20.sp, fontWeight = FontWeight.Normal)
+            }
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) { content() }
+            bottomBar()
         }
     }
 }
