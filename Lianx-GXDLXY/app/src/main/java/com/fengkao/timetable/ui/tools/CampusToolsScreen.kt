@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,17 +55,25 @@ internal enum class CampusTool(val title: String, val subtitle: String, val icon
     Photo("证件照压缩", "按大小或尺寸压缩", Icons.Outlined.Photo, 265f, "≤200KB"),
     Focus("番茄专注钟", "设置一段专注时间", Icons.Outlined.Timer, 342f, "专注计时"),
     GroupNotice("群消息提炼", "从群消息一键生成课表待办", Icons.Outlined.ChatBubbleOutline, 245f, "提炼"),
+    Holiday("假期历", "法定节假日与调休一看便知", Icons.Outlined.EventAvailable, 245f, "日历"),
     Stats("课表统计", "课程异动与统计洞察", Icons.Outlined.Insights, 220f, "洞察"),
     DocBox("文件匣", "学校红头文件 · 常用规则", Icons.Outlined.FolderOpen, 15f, "文件"),
 }
+
+/** 工具箱网格的默认工具与顺序 */
+internal val DEFAULT_GRID_TOOLS = listOf(
+    CampusTool.Meals, CampusTool.Grade, CampusTool.Erke, CampusTool.Tizhi,
+    CampusTool.Holiday, CampusTool.Stats, CampusTool.DocBox,
+)
 
 internal data class CampusToolRoute(val tool: CampusTool, val task: String? = null)
 
 @Composable
 internal fun ToolsTabScreen(
-    @Suppress("UNUSED_PARAMETER") viewModel: MainViewModel,
+    viewModel: MainViewModel,
     openTool: (CampusToolRoute) -> Unit,
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 13.dp, bottom = FloatingTabBarClearance),
@@ -71,17 +81,32 @@ internal fun ToolsTabScreen(
     ) {
         item {
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("工具箱", color = InkDark, fontSize = 33.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("工具箱", color = InkDark, fontSize = 33.sp, fontWeight = FontWeight.Bold)
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0x1AEA8C1B)) {
+                        Text(
+                            "BETA",
+                            color = Color(0xFFEA8C1B),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 Text("校园高频小工具 · 离线本机处理", color = InkGray, fontSize = 13.sp)
             }
         }
-        item { CampusToolsScreen(openTool) }
+        item { CampusToolsScreen(openTool, state.settings.toolOrder) }
     }
 }
 
 @Composable
 internal fun CampusToolsScreen(
     open: (CampusToolRoute) -> Unit,
+    order: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val todayCups = remember { CampusToolAlarms.glasses(context, TermCalculator.today()) }
@@ -106,10 +131,14 @@ internal fun CampusToolsScreen(
 
         // 暂隐藏入口（代码保留，后续可恢复）：Pdf(Word/图片转PDF) / Water(喝水) / Photo(证件照) / Focus(番茄)
         // 2-Column Apple Bento Grid：今天吃什么 / 综测计算
-        val gridTools = listOf(
-            CampusTool.Meals, CampusTool.Grade, CampusTool.Erke, CampusTool.Tizhi,
-            CampusTool.GroupNotice, CampusTool.Stats, CampusTool.DocBox,
-        )
+        val gridTools = remember(order) {
+            if (order.isEmpty()) DEFAULT_GRID_TOOLS
+            else {
+                val byName = DEFAULT_GRID_TOOLS.associateBy { it.name }
+                val ordered = order.mapNotNull { byName[it] }
+                ordered + DEFAULT_GRID_TOOLS.filter { it !in ordered }
+            }
+        }
         gridTools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { tool ->
@@ -348,6 +377,32 @@ private fun WideFocusCard(open: () -> Unit) {
 }
 
 @Composable
+private fun BetaDisclaimer() {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0x1AEA8C1B),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "BETA",
+                color = Color(0xFFEA8C1B),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(Color(0x33EA8C1B), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("非校方计算，结果仅供参考", color = InkGray, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
 internal fun CampusToolDialog(
     route: CampusToolRoute,
     params: ComprehensiveParams,
@@ -360,20 +415,32 @@ internal fun CampusToolDialog(
         title = route.tool.title,
         onBack = dismiss,
         trailing = {
-            when (route.tool) {
-                CampusTool.Tizhi -> TextButton(onClick = { openTizhiRules(toolContext) }) {
-                    Text("详情/细则", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            val openRules: (() -> Unit)? = when (route.tool) {
+                CampusTool.Tizhi -> ({ openTizhiRules(toolContext) })
+                CampusTool.Erke -> ({ openErkeRules(toolContext) })
+                CampusTool.Grade -> ({ openComprehensiveRules(toolContext) })
+                else -> null
+            }
+            openRules?.let { onClick ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = BrandGreen.copy(alpha = 0.12f),
+                    modifier = Modifier.clickable { onClick() },
+                ) {
+                    Text(
+                        "详情/细则",
+                        color = InkDark,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
                 }
-                CampusTool.Erke -> TextButton(onClick = { openErkeRules(toolContext) }) {
-                    Text("详情/细则", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                CampusTool.Grade -> TextButton(onClick = { openComprehensiveRules(toolContext) }) {
-                    Text("详情/细则", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                else -> Unit
             }
         },
     ) {
+        if (route.tool == CampusTool.Grade || route.tool == CampusTool.Erke || route.tool == CampusTool.Tizhi) {
+            BetaDisclaimer()
+        }
         when (route.tool) {
             CampusTool.Pdf -> DocWorkshopScreen()
             CampusTool.Meals -> MealPickerScreen()
@@ -384,7 +451,9 @@ internal fun CampusToolDialog(
             CampusTool.Erke -> ErkeGradeScreen()
             CampusTool.Tizhi -> TizhiGradeScreen(viewModel)
             CampusTool.DocBox -> DocBoxScreen()
-            CampusTool.GroupNotice -> GroupNoticeScreen(viewModel)
+            // 群消息提炼已下线：入口已移除，保留枚举以恢复；此分支不会被触达
+            CampusTool.GroupNotice -> Unit
+            CampusTool.Holiday -> HolidayCalendarScreen(viewModel)
             CampusTool.Stats -> Unit
         }
     }
