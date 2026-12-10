@@ -99,32 +99,24 @@ internal fun ErkeGradeScreen() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("二课总学分", color = InkGray, fontSize = 12.sp)
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                fmtCredit(result.total),
-                                color = accent, fontSize = 40.sp, fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                            Text(" 学分", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 6.dp))
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                result.grade, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(accent)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                            )
-                            Text(
-                                result.converted?.let { "教务 ${fmtCredit(it)} 分" } ?: "未达 6 学分",
-                                color = InkGray, fontSize = 11.sp,
-                            )
-                        }
+                        Text("评级结果", color = InkGray, fontSize = 12.sp)
+                        Text(
+                            result.grade,
+                            color = accent,
+                            fontSize = 40.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            result.converted?.let { "教务 ${fmtCredit(it)} 分" } ?: "未达 6 学分",
+                            color = InkDark,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "二课总学分 ${fmtCredit(result.total)}",
+                            color = InkGray,
+                            fontSize = 12.sp,
+                        )
                     }
                     ModuleRadar(
                         result.modules, accent,
