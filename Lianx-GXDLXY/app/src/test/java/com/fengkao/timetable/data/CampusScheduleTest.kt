@@ -63,7 +63,13 @@ class CampusScheduleTest {
         assertEquals(ClassReminderKind.Before, before.kind)
         assertEquals(monday.atTime(8, 15), before.whenAt)
         assertEquals(monday.atTime(8, 30), schedule.nextReminders(before.whenAt).single().whenAt)
-        assertTrue(CampusSchedule(term, AppSettings(), snapshot).nextReminders(before.whenAt).isEmpty())
+        // 默认设置已改为「课前 15 分钟 + 上课时」提醒开启，因此 8:15 之后最近一条应为 8:30 的上课时提醒
+        val defaultReminders = CampusSchedule(term, AppSettings(), snapshot).nextReminders(before.whenAt)
+        assertEquals(ClassReminderKind.Start, defaultReminders.single().kind)
+        assertEquals(monday.atTime(8, 30), defaultReminders.single().whenAt)
+        // 三项提醒全部关闭时不再产生任何提醒
+        assertTrue(CampusSchedule(term, AppSettings(remindBefore = false, remindAtStart = false, remindEarly = false), snapshot)
+            .nextReminders(before.whenAt).isEmpty())
     }
 
     @Test fun openMeteoParsesRoundedTemperatureAndWmoCode() {
