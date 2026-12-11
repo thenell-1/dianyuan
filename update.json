@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.0",
-  "apkUrl": "https://github.com/thenell-1/dianyuan/releases/download/v1.0.0/dianyuan-1.0.0.apk",
+  "versionCode": 7,
+  "versionName": "1.0.1",
+  "apkUrl": "https://github.com/thenell-1/dianyuan/releases/download/v1.0.1/dianyuan-1.0.1.apk",
   "quarkUrl": "https://pan.quark.cn/s/2e374b16465f",
-  "changelog": "1. 新增假期历：内置法定节假日与调休数据，课表内标记「休 / 班」\n2. 一键备考升级：按考试周自动排定 → 逐条预览编辑 → 确认生成，可附考前复习提醒\n3. 待办 / 备考提醒改为独立页面：左滑删除、点击编辑，添加按钮置于底部\n4. 工具箱支持拖动自定义排序，可一键恢复默认\n5. 综测计算 / 二课成绩评级 / 体测成绩评级 增加 BETA 标识（非校方计算，仅供参考）\n6. 二课评级突出「等级 + 教务分数」，信息层级更清晰\n7. 课程页新增「本周」快捷按钮，常用操作统一为浅底黑字胶囊\n8. 完善通知：上课提醒默认开启，覆盖待办、考试复习、数据同步失效\n9. 「我的」菜单精简为 8 项，课表设置分组整理",
+  "changelog": "1. 课程页倒计时补全分钟单位（如 1h20m），修复环形内文字显示不全\n2. 工具箱 BETA 标识调整到「综测计算 / 二课成绩评级 / 体测成绩评级」三个卡片，提示非校方计算、仅供参考\n3. 修复待办 / 备考提醒保存按钮被底部导航栏遮挡：进入详情与编辑页自动收起底栏",
   "force": false
 }
