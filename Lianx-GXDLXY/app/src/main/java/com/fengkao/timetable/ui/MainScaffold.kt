@@ -237,6 +237,8 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
     var toolRoute by remember { mutableStateOf<CampusToolRoute?>(null) }
     // 日程页的待办/备考全屏二级页面同样需要收起底栏
     var dayOverlay by remember { mutableStateOf(false) }
+    // 课程页的备考详情/编辑全屏二级页面同样需要收起底栏
+    var courseOverlay by remember { mutableStateOf(false) }
     // 「我的」进入二级设置页时为全屏内容，隐藏底栏
     var profileNested by remember { mutableStateOf(false) }
     var showStats by rememberSaveable { mutableStateOf(false) }
@@ -281,6 +283,7 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
                             importGuide = importGuide,
                             requestManualCourse = requestManualCourse,
                             onManualRequestHandled = { requestManualCourse = false },
+                            onOverlayChange = { courseOverlay = it },
                         )
                         DongdianTab.Day -> DayScreen(
                             campus, viewModel,
@@ -336,7 +339,7 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
         // 排课模式收起底栏：底部整块让给排课表单，避免两张卡叠在一起
         // 工具子页面 / 课表统计为全屏层，不需要底栏，避免压住内容
         androidx.compose.animation.AnimatedVisibility(
-            visible = !arrangeActive && toolRoute == null && !showStats && !profileNested && !dayOverlay,
+            visible = !arrangeActive && toolRoute == null && !showStats && !profileNested && !dayOverlay && !courseOverlay,
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(120)),
             modifier = Modifier.align(Alignment.BottomCenter),

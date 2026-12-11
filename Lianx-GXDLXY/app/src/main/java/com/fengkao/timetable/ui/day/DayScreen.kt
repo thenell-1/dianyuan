@@ -133,9 +133,9 @@ internal fun DayScreen(
     var returnTo by rememberSaveable { mutableStateOf<DaySheetRoute?>(null) }
     var selectedTodoId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // 待办/备考「全部」为全屏二级页面，通知外层收起底部导航栏
+    // 待办/备考的列表、详情、编辑均为全屏二级页面，通知外层收起底部导航栏（否则保存按钮会被底栏遮挡）
     androidx.compose.runtime.LaunchedEffect(sheet) {
-        onListOverlayChange(sheet == DaySheetRoute.TaskList || sheet == DaySheetRoute.ExamList)
+        onListOverlayChange(sheet != null)
     }
 
     // 二级页面拦截系统返回键，避免直接退出应用

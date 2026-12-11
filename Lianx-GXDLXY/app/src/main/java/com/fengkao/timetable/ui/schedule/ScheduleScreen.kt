@@ -180,6 +180,7 @@ internal fun ScheduleScreen(
     importGuide: GuideMessage?,
     requestManualCourse: Boolean,
     onManualRequestHandled: () -> Unit,
+    onOverlayChange: (Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -200,6 +201,13 @@ internal fun ScheduleScreen(
     var detailCourse by remember { mutableStateOf<CourseBlock?>(null) }
     var detailExamId by remember { mutableStateOf<String?>(null) }
     var editingExam by remember { mutableStateOf<CampusTodo?>(null) }
+    // 备考详情/编辑为全屏二级页面：通知外层收起底部导航栏，避免保存按钮被底栏遮挡
+    LaunchedEffect(detailExamId, editingExam) {
+        onOverlayChange(detailExamId != null || editingExam != null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onOverlayChange(false) }
+    }
     val tutorialPrefs = remember(context) { context.getSharedPreferences("xiaosong_tutorial_hint", Context.MODE_PRIVATE) }
     var showTutorialHint by remember { mutableStateOf(!tutorialPrefs.getBoolean("dismissed", false)) }
     // 手动刷新课表：只有本次在本页发起过同步，结束后才提示，避免进页就弹旧消息
