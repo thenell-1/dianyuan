@@ -124,17 +124,20 @@ internal class AppUpdateRepository(private val context: Context) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
 
-    /** 跳转本应用的「安装未知来源应用」授权页。 */
-    fun openInstallSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    /** 跳转本应用的「安装未知来源应用」授权页，失败时回退到应用详情页；返回是否成功调起。 */
+    fun openInstallSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val packageUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+        )
+        return candidates.any { intent ->
             runCatching {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}"),
-                    )
-                )
-            }
+                // 仓库持有的是 Application Context：不带 NEW_TASK 会抛异常并被静默吞掉
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }.isSuccess
         }
     }
 }

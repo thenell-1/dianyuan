@@ -154,8 +154,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadAndInstallUpdate() = viewModelScope.launch {
         val info = _updateState.value.info ?: return@launch
         if (!container.update.canInstallPackages()) {
-            _updateState.update { it.copy(message = "请先允许「安装未知来源应用」，授权后返回再点更新") }
-            container.update.openInstallSettings()
+            val opened = container.update.openInstallSettings()
+            _updateState.update {
+                it.copy(
+                    message = if (opened) "请先允许「安装未知来源应用」，授权后返回再点更新"
+                    else "无法打开授权页，请到 系统设置 → 应用 → 电院 → 安装未知应用 手动开启",
+                )
+            }
             return@launch
         }
         _updateState.update { it.copy(downloading = true, progress = 0f, message = null) }
