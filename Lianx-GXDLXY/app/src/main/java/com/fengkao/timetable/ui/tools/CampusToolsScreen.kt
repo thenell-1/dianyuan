@@ -86,15 +86,6 @@ internal fun ToolsTabScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("工具箱", color = InkDark, fontSize = 33.sp, fontWeight = FontWeight.Bold)
-                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0x1AEA8C1B)) {
-                        Text(
-                            "BETA",
-                            color = Color(0xFFEA8C1B),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
                 }
                 Text("校园高频小工具 · 离线本机处理", color = InkGray, fontSize = 13.sp)
             }
@@ -142,7 +133,12 @@ internal fun CampusToolsScreen(
         gridTools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { tool ->
-                    val dynamicTag = if (tool == CampusTool.Water) "$todayCups/8 杯" else tool.tag
+                    val isBeta = tool == CampusTool.Grade || tool == CampusTool.Erke || tool == CampusTool.Tizhi
+                    val dynamicTag = when {
+                        isBeta -> "BETA" // 非校方出品，仅这三个评级工具打标
+                        tool == CampusTool.Water -> "$todayCups/8 杯"
+                        else -> tool.tag
+                    }
                     val fillFraction = if (tool == CampusTool.Water) (todayCups / 8f).coerceIn(0f, 1f) else 0f
                     CampusToolCard(tool, dynamicTag, fillFraction, Modifier.weight(1f)) {
                         open(CampusToolRoute(tool))
@@ -323,12 +319,13 @@ private fun CampusToolCard(
                 }
                 Text(
                     badgeLabel,
-                    color = accent,
+                    // BETA 统一用橙色标识，其余标签沿用工具主题色
+                    color = if (badgeLabel == "BETA") Color(0xFFEA8C1B) else accent,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(badgeBg)
+                        .background(if (badgeLabel == "BETA") Color(0x1AEA8C1B) else badgeBg)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
