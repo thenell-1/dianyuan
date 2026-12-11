@@ -93,8 +93,13 @@ internal fun ClassPreview(campus: CampusPresentation, modifier: Modifier = Modif
             val fraction = if (active != null) {
                 remaining.toFloat() / Duration.between(active.start, active.end).seconds.coerceAtLeast(1)
             } else remaining / 1800f
-            val timeLabel = if (minutes >= 60) "${minutes / 60}h${minutes % 60}" else "${minutes}m"
-            Box(Modifier.size(49.dp), contentAlignment = Alignment.Center) {
+            // 分钟满 60 时显示「1h20m」，补零并带上 m，避免只显示 1h20 被环内区域裁掉
+            val timeLabel = if (minutes >= 60) {
+                val h = minutes / 60
+                val m = minutes % 60
+                if (m == 0L) "${h}h" else "${h}h${m.toString().padStart(2, '0')}m"
+            } else "${minutes}m"
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     progress = { fraction.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxSize(),
@@ -103,7 +108,14 @@ internal fun ClassPreview(campus: CampusPresentation, modifier: Modifier = Modif
                     strokeWidth = 4.dp,
                     strokeCap = StrokeCap.Round,
                 )
-                Text(timeLabel, color = InkDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    timeLabel,
+                    color = InkDark,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
