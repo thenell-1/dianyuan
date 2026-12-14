@@ -148,42 +148,42 @@ class ComprehensiveScoreTest {
         val r = calcE42(E42Credits())
         assertFalse(r.allOK)
         assertEquals(0.0, r.total, 1e-9)
-        assertEquals(0.0, r.last3Sum, 1e-9)
-        // 4 个前类各差 1 + 后三类差 2 + 总差 6 = 6 条
+        assertEquals(0.0, r.lastSum, 1e-9)
+        // 4 个前类各差 1 + 后两类差 2 + 总差 6 = 6 条
         assertEquals(6, r.miss.size)
         assertTrue(r.miss.any { it.contains("思想成长") })
-        assertTrue(r.miss.any { it.contains("后三类合计") })
+        assertTrue(r.miss.any { it.contains("后两类合计") })
         assertTrue(r.miss.any { it.contains("总学分") })
     }
 
     @Test fun e42ExactlySatisfiedPasses() {
         val r = calcE42(E42Credits(
             thought = "1", work = "1", volunteer = "1", culture = "1",
-            innovation = "2", skill = "0", other = "0",
+            skill = "2", other = "0",
         ))
         assertTrue(r.allOK)
         assertTrue(r.miss.isEmpty())
         assertEquals(6.0, r.total, 1e-9)
-        assertEquals(2.0, r.last3Sum, 1e-9)
+        assertEquals(2.0, r.lastSum, 1e-9)
         assertTrue(r.first4.all { it.ok })
     }
 
-    @Test fun e42Last3AndTotalShort() {
+    @Test fun e42Last2AndTotalShort() {
         val r = calcE42(E42Credits(
             thought = "1", work = "1", volunteer = "1", culture = "1",
-            innovation = "1", skill = "0", other = "0",
+            skill = "1", other = "0",
         ))
         assertFalse(r.allOK)
         assertFalse(r.lastOK)
         assertFalse(r.totalOK)
-        assertEquals(2, r.miss.size) // 后三类差 1 + 总差 1
+        assertEquals(2, r.miss.size) // 后两类差 1 + 总差 1
         assertTrue(r.miss.all { it.contains("还差 1") })
     }
 
     @Test fun e42SingleCategoryShort() {
         val r = calcE42(E42Credits(
             thought = "0.5", work = "1", volunteer = "1", culture = "1",
-            innovation = "3", skill = "0", other = "0",
+            skill = "3", other = "0",
         ))
         assertFalse(r.allOK)
         assertEquals(1, r.miss.size)

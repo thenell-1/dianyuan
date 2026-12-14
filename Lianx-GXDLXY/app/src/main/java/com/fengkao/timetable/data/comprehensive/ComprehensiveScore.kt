@@ -69,7 +69,7 @@ internal data class ComprehensiveState(
     /** 发展素质封顶值 */
     val devCap: Double = 100.0,
     val devCapOn: Boolean = true,
-    /** 4+2 毕业学分（到梦空间七类，三年累计） */
+    /** 4+2 毕业学分（到梦空间六类，三年累计） */
     val e42: E42Credits = E42Credits(),
 )
 
@@ -117,8 +117,9 @@ fun defaultComprehensiveParams(): ComprehensiveParams = ComprehensiveParams()
 /* ==================== 4+2 毕业学分核对 ==================== */
 
 /**
- * 4+2 毕业学分（到梦空间七类，三年累计）。字符串存储与课程成绩一致，避免输入时光标跳变。
- * 规则依据【二课】桂电职院〔2025〕213号 第十四条：前 4 类各 ≥1、后 3 类合计 ≥2、总计 ≥6。
+ * 4+2 毕业学分（到梦空间六类，三年累计）。字符串存储与课程成绩一致，避免输入时光标跳变。
+ * 规则依据【二课】桂电职院〔2025〕213号 第十四条：前 4 类各 ≥1、后 2 类合计 ≥2、总计 ≥6。
+ * 创新创业属于「其他类别」子项，不单独成类。
  */
 @Serializable
 data class E42Credits(
@@ -126,17 +127,16 @@ data class E42Credits(
     val work: String = "",       // 工作实践
     val volunteer: String = "",  // 志愿公益
     val culture: String = "",    // 文体活动（制度「文艺体育」）
-    val innovation: String = "", // 创新创业
     val skill: String = "",      // 职业技能
-    val other: String = "",      // 其他类别（制度「其他」）
+    val other: String = "",      // 其他类别（含创新创业）
 )
 
 data class E42Item(val name: String, val value: Double, val ok: Boolean)
 
 data class E42Result(
     val first4: List<E42Item>,
-    val last3: List<E42Item>,
-    val last3Sum: Double,
+    val last2: List<E42Item>,
+    val lastSum: Double,
     val total: Double,
     val lastOK: Boolean,
     val totalOK: Boolean,
@@ -147,12 +147,12 @@ data class E42Result(
 /** 前 4 必选类（到梦空间名称；文体活动 = 制度「文艺体育」） */
 val E42_FIRST4_NAMES = listOf("思想成长", "工作实践", "志愿公益", "文体活动")
 
-/** 后 3 类（其他类别 = 制度「其他」） */
-val E42_LAST3_NAMES = listOf("创新创业", "职业技能", "其他类别")
+/** 后 2 类（其他类别 = 制度「其他」，创新创业计入其中） */
+val E42_LAST2_NAMES = listOf("职业技能", "其他类别")
 
 // 制度门槛
 private const val E42_REQ_SINGLE = 1.0  // 前 4 类各至少
-private const val E42_REQ_LAST3 = 2.0   // 后 3 类合计至少
+private const val E42_REQ_LAST2 = 2.0   // 后 2 类合计至少
 private const val E42_REQ_TOTAL = 6.0   // 总计至少
 
 /**
@@ -160,19 +160,19 @@ private const val E42_REQ_TOTAL = 6.0   // 总计至少
  */
 internal fun calcE42(e: E42Credits): E42Result {
     fun d(s: String) = s.trim().toDoubleOrNull() ?: 0.0
-    val vals = listOf(d(e.thought), d(e.work), d(e.volunteer), d(e.culture), d(e.innovation), d(e.skill), d(e.other))
+    val vals = listOf(d(e.thought), d(e.work), d(e.volunteer), d(e.culture), d(e.skill), d(e.other))
     val first4 = E42_FIRST4_NAMES.mapIndexed { i, name -> E42Item(name, vals[i], vals[i] >= E42_REQ_SINGLE) }
-    val last3 = E42_LAST3_NAMES.mapIndexed { i, name -> E42Item(name, vals[4 + i], false) }
-    val last3Sum = last3.sumOf { it.value }
-    val total = first4.sumOf { it.value } + last3Sum
-    val lastOK = last3Sum >= E42_REQ_LAST3
+    val last2 = E42_LAST2_NAMES.mapIndexed { i, name -> E42Item(name, vals[4 + i], false) }
+    val lastSum = last2.sumOf { it.value }
+    val total = first4.sumOf { it.value } + lastSum
+    val lastOK = lastSum >= E42_REQ_LAST2
     val totalOK = total >= E42_REQ_TOTAL
     val allOK = first4.all { it.ok } && lastOK && totalOK
     val miss = mutableListOf<String>()
     first4.forEach { if (!it.ok) miss.add("${it.name} 还差 ${fn(E42_REQ_SINGLE - it.value)} 学分") }
-    if (!lastOK) miss.add("后三类合计还差 ${fn(E42_REQ_LAST3 - last3Sum)} 学分")
+    if (!lastOK) miss.add("后两类合计还差 ${fn(E42_REQ_LAST2 - lastSum)} 学分")
     if (!totalOK) miss.add("总学分还差 ${fn(E42_REQ_TOTAL - total)} 学分")
-    return E42Result(first4, last3, last3Sum, total, lastOK, totalOK, allOK, miss)
+    return E42Result(first4, last2, lastSum, total, lastOK, totalOK, allOK, miss)
 }
 
 /** 与 demo 一致的核心计算。 */

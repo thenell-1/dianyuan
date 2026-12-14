@@ -45,12 +45,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 七类学分录入顺序，与 [ErkeCredits] 字段一一对应。 */
-private val ERKE_MODULES = listOf("思想成长", "工作实践", "志愿公益", "文艺体育", "创新创业", "职业技能", "其他")
+/** 六类学分录入顺序，与 [ErkeCredits] 字段一一对应，类别与到梦空间统计口径一致。 */
+private val ERKE_MODULES = listOf("思想成长", "工作实践", "志愿公益", "文体活动", "职业技能", "其他类别")
 
 /**
- * 二课成绩评级：按“第二课堂成绩单”制度（桂电职院〔2025〕213 号）手动录入七类学分，
- * 计算 4+2 达标、等级与教务换算分。信息按“总览 → 达标 → 录入”紧凑排布。
+ * 二课成绩评级：按“第二课堂成绩单”制度（桂电职院〔2025〕213 号）手动录入六类学分，
+ * 计算 4+2 达标、等级与教务换算分。毕业判定优先于等级，信息按“达标 → 评级 → 录入”紧凑排布。
  */
 @Composable
 internal fun ErkeGradeScreen() {
@@ -63,7 +63,7 @@ internal fun ErkeGradeScreen() {
     LaunchedEffect(saved) {
         val s = saved ?: return@LaunchedEffect
         if (!loaded) {
-            texts = listOf(s.thought, s.work, s.volunteer, s.sports, s.innovation, s.skill, s.other)
+            texts = listOf(s.thought, s.work, s.volunteer, s.sports, s.skill, s.other)
                 .map { if (it <= 0.0) "" else fmtCredit(it) }
             loaded = true
         }
@@ -91,7 +91,40 @@ internal fun ErkeGradeScreen() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // —— 总览 + 雷达 ——
+        // —— 毕业判定优先：4+2 达标结论置于页面首位 ——
+        SettingsSection("4+2 毕业要求") {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (result.fourTwoOk) "毕业学分已达标" else "毕业学分未达标",
+                    color = if (result.fourTwoOk) Color(0xFF10B981) else Color(0xFFB45309),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (result.fourTwoOk) "六类学分结构满足 4+2 要求"
+                    else "${result.missing.size} 项缺口，对照下方红色标签逐项补齐",
+                    color = InkGray,
+                    fontSize = 11.sp,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RequirementChip("思想 ≥1", credits.thought >= 1.0)
+                        RequirementChip("工作 ≥1", credits.work >= 1.0)
+                        RequirementChip("志愿 ≥1", credits.volunteer >= 1.0)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RequirementChip("文体 ≥1", credits.sports >= 1.0)
+                        RequirementChip("后两类 ≥2", credits.lastSum >= 2.0)
+                        RequirementChip("总计 ≥6", credits.total >= 6.0)
+                    }
+                }
+            }
+        }
+
+        // —— 评级参考 + 雷达（等级不决定毕业，仅作参考） ——
         SettingsSection {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -99,11 +132,11 @@ internal fun ErkeGradeScreen() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("评级结果", color = InkGray, fontSize = 12.sp)
+                        Text("评级参考（不决定毕业）", color = InkGray, fontSize = 12.sp)
                         Text(
                             result.grade,
                             color = accent,
-                            fontSize = 40.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
@@ -139,33 +172,6 @@ internal fun ErkeGradeScreen() {
             }
         }
 
-        // —— 4+2 达标（紧凑标签） ——
-        SettingsSection("4+2 毕业要求") {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RequirementChip("思想 ≥1", credits.thought >= 1.0)
-                        RequirementChip("工作 ≥1", credits.work >= 1.0)
-                        RequirementChip("志愿 ≥1", credits.volunteer >= 1.0)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RequirementChip("文体 ≥1", credits.sports >= 1.0)
-                        RequirementChip("后三类 ≥2", credits.last3Sum >= 2.0)
-                        RequirementChip("总计 ≥6", credits.total >= 6.0)
-                    }
-                }
-                Text(
-                    if (result.missing.isEmpty()) "✓ 已满足毕业学分要求"
-                    else "未达标 ${result.missing.size} 项（对照上方红色标签逐项补齐）",
-                    color = if (result.missing.isEmpty()) Color(0xFF10B981) else Color(0xFFB45309),
-                    fontSize = 10.5.sp,
-                )
-            }
-        }
-
         // —— 单列录入：每类学分占一行，便于逐项核对 ——
         SettingsSection("学分录入") {
             Column(
@@ -196,7 +202,7 @@ internal fun ErkeGradeScreen() {
                         Text("学分", color = InkGray, fontSize = 10.sp, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
-                Text("后三类指创新创业、职业技能、其他。", color = InkGray, fontSize = 9.5.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("后两类指职业技能、其他类别；创新创业计入其他类别。", color = InkGray, fontSize = 9.5.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
 
@@ -207,12 +213,12 @@ internal fun ErkeGradeScreen() {
     }
 }
 
-/** 文本 → 七类学分（空串按 0 计，范围 0–99）。 */
+/** 文本 → 六类学分（空串按 0 计，范围 0–99）。 */
 private fun parseCredits(texts: List<String>): ErkeCredits {
     fun at(index: Int) = texts.getOrNull(index)?.toDoubleOrNull()?.coerceIn(0.0, 99.0) ?: 0.0
     return ErkeCredits(
         thought = at(0), work = at(1), volunteer = at(2), sports = at(3),
-        innovation = at(4), skill = at(5), other = at(6),
+        skill = at(4), other = at(5),
     )
 }
 
@@ -260,7 +266,7 @@ private fun CreditField(value: String, onValueChange: (String) -> Unit, modifier
     )
 }
 
-/** 七轴雷达图：外圈为当前最高学分参照，填充区域为学分结构。 */
+/** 六轴雷达图：外圈为当前最高学分参照，填充区域为学分结构。 */
 @Composable
 private fun ModuleRadar(
     modules: List<ErkeModule>,

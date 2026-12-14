@@ -387,7 +387,6 @@ internal fun ComprehensiveScoreScreen(params: ComprehensiveParams = defaultCompr
                                 work = text(credits.work),
                                 volunteer = text(credits.volunteer),
                                 culture = text(credits.sports),
-                                innovation = text(credits.innovation),
                                 skill = text(credits.skill),
                                 other = text(credits.other),
                             ) else draft.e42,

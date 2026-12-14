@@ -204,13 +204,13 @@ internal object ComprehensivePdfReport {
 
         // —— 四、4+2 毕业学分核对 ——
         sectionTitle("四、4+2 毕业学分核对（仅供参考）")
-        noteLine("规则：前 4 类各 ≥1 学分 · 后 3 类合计 ≥2 学分 · 总计 ≥6 学分")
-        (e42.first4 + e42.last3).forEach { item ->
-            kvRow("${item.name}（${if (item in e42.first4) "必选" else "后三"}）",
+        noteLine("规则：前 4 类各 ≥1 学分 · 后 2 类合计 ≥2 学分 · 总计 ≥6 学分")
+        (e42.first4 + e42.last2).forEach { item ->
+            kvRow("${item.name}（${if (item in e42.first4) "必选" else "后二"}）",
                 "${fn(item.value)} 学分" + if (item in e42.first4) if (item.ok) "  ✓" else "  ✗ 还差 ${fn(1.0 - item.value)}" else "",
                 if (item in e42.first4) (if (item.ok) GREEN else RED) else INK)
         }
-        kvRow("后三类合计 / 总计", "${fn(e42.last3Sum)} / ${fn(e42.total)}")
+        kvRow("后两类合计 / 总计", "${fn(e42.lastSum)} / ${fn(e42.total)}")
         ensure(LINE)
         val banner = if (e42.allOK) "✓ 4+2 学分已达标（仅供参考，最终以校方审核为准）"
         else "✗ 4+2 学分未达标：" + e42.miss.joinToString("；")

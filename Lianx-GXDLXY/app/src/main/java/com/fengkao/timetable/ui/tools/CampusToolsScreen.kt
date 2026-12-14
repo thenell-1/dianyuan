@@ -50,7 +50,7 @@ internal enum class CampusTool(val title: String, val subtitle: String, val icon
     Meals("今天吃什么", "随机选一家", Icons.Outlined.Restaurant, 28f, "抽签"),
     Water("喝水提醒", "记录喝水，可设提醒", Icons.Outlined.WaterDrop, 198f, "课表联动"),
     Grade("综测计算", "德育·智育·发展 算总分等级", Icons.Outlined.Calculate, 152f, "综测"),
-    Erke("二课成绩评级", "七类学分·4+2·等级换算", Icons.Outlined.EmojiEvents, 45f, "二课"),
+    Erke("二课成绩评级", "六类学分·4+2·等级换算", Icons.Outlined.EmojiEvents, 45f, "二课"),
     Tizhi("体测成绩评级", "七项成绩·等级·毕业风险", Icons.Outlined.DirectionsRun, 172f, "体测"),
     Photo("证件照压缩", "按大小或尺寸压缩", Icons.Outlined.Photo, 265f, "≤200KB"),
     Focus("番茄专注钟", "设置一段专注时间", Icons.Outlined.Timer, 342f, "专注计时"),
