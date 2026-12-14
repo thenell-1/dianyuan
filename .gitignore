@@ -52,3 +52,11 @@ Lianx-GXDLXY/.gradle/
 Lianx-GXDLXY/.kotlin/
 Lianx-GXDLXY/.verify/
 **/build/
+
+# iOS 构建产物（.xcodeproj 由 XcodeGen 从 project.yml 生成，不入库）
+ios/*.xcodeproj
+ios/build/
+ios/DerivedData/
+ios/.build/
+**/xcuserdata/
+*.ipa

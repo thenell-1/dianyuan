@@ -1,0 +1,75 @@
+name: iOS Release
+
+# 推 v* 标签时自动编译并创建 Release；也可在 Actions 页手动触发只出构建产物。
+# 产物为未签名 IPA，真机安装需本地用 Sideloadly/AltStore 等工具以个人 Apple ID 签名。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 打印 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: 编译归档（未签名）
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project DianYuan.xcodeproj \
+            -scheme DianYuan \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/DianYuan.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            | tee "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: 打包未签名 IPA
+        run: |
+          VERSION=$(grep -oE 'MARKETING_VERSION: "[^"]+"' ios/project.yml | head -1 | sed -E 's/.*"([^"]+)"/\1/')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$RUNNER_TEMP/DianYuan.xcarchive/Products/Applications/DianYuan.app" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry "dianyuan-${VERSION}-unsigned.ipa" Payload
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          mv "dianyuan-${VERSION}-unsigned.ipa" "$GITHUB_WORKSPACE/artifacts/"
+
+      - name: 校验 IPA 结构
+        run: |
+          cd "$GITHUB_WORKSPACE/artifacts"
+          unzip -l *.ipa | head -20
+          unzip -l *.ipa | grep -q "Payload/DianYuan.app/DianYuan" || (echo "::error::IPA 内缺少主可执行文件" && exit 1)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dianyuan-ios-ipa
+          path: artifacts/*.ipa
+
+      - name: 创建 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 电院 iOS ${{ github.ref_name }}
+          files: artifacts/*.ipa
+          generate_release_notes: true
