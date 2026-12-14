@@ -16,8 +16,8 @@ android {
         applicationId = "cn.gxdlxy.classassist"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.0.1"
+        versionCode = 9
+        versionName = "1.0.2"
         val holdSplash = providers.gradleProperty("holdSplash").orElse("false").get().toBoolean()
         buildConfigField("boolean", "HOLD_SPLASH", holdSplash.toString())
     }

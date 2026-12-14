@@ -1,0 +1,60 @@
+name: Android Release
+
+# 推 v* 标签时自动编译并创建 Release；也可在 Actions 页手动触发只出构建产物。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # 存在密钥时用与正式分发一致的调试密钥签名，保证可覆盖安装
+      HAS_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 != '' }}
+    defaults:
+      run:
+        working-directory: Lianx-GXDLXY
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore debug keystore
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          mkdir -p ~/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Rename artifact
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          cp app/build/outputs/apk/debug/app-debug.apk "../dianyuan-${VERSION}.apk"
+          echo "ARTIFACT=dianyuan-${VERSION}.apk" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dianyuan-apk
+          path: dianyuan-*.apk
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 电院 ${{ github.ref_name }}
+          files: dianyuan-*.apk
+          generate_release_notes: true
