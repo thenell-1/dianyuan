@@ -49,11 +49,11 @@ struct RootTabView: View {
         case .courses:
             ScheduleScreen()
         case .day:
-            PlaceholderScreen(title: "日程", subtitle: "今日课程与待办将在阶段 C 后续实现")
+            DayScreen()
         case .tools:
             ToolsScreen()
         case .profile:
-            PlaceholderScreen(title: "我的", subtitle: "设置与关于将在阶段 C 后续实现")
+            ProfileScreen()
         }
     }
 }
