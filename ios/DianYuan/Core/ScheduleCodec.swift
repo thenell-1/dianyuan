@@ -132,7 +132,7 @@ enum ScheduleShareCodec {
         for c in data.courses {
             guard !c.name.isEmpty else { throw CodecError.invalidCourseField }
             for v in [c.name, c.place, c.teacher, c.campus] {
-                guard v.utf8.count <= 160, !v.contains(where: { $0.isControl }) else {
+                guard v.utf8.count <= 160, !hasControlChar(v) else {
                     throw CodecError.invalidCourseField
                 }
             }
@@ -165,6 +165,10 @@ enum ScheduleShareCodec {
             }
         }
     }
+}
+
+private func hasControlChar(_ s: String) -> Bool {
+    s.unicodeScalars.contains { $0.properties.isControl == true }
 }
 
 private extension String {
