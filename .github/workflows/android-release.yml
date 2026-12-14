@@ -33,6 +33,13 @@ jobs:
           mkdir -p ~/.android
           echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
 
+      # 缺少密钥时产物会由 GitHub 随机密钥签名，无法覆盖旧版本，因此直接失败而不是发布
+      - name: Require signing keystore
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::error::缺少 DEBUG_KEYSTORE_BASE64 密钥，构建产物将无法覆盖安装，已终止发布"
+          exit 1
+
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;36.0.0'
