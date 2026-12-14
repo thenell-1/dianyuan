@@ -81,6 +81,7 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
     var loaded by remember { mutableStateOf(false) }
     var overrideScore by remember { mutableStateOf(0.0) }
     var overrideSource by remember { mutableStateOf("") }
+    var manualTotalText by remember { mutableStateOf("") }
     var eduChoices by remember { mutableStateOf<List<EduChoice>>(emptyList()) }
     var eduDialog by remember { mutableStateOf(false) }
     var eduError by remember { mutableStateOf<String?>(null) }
@@ -106,6 +107,7 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
         enduranceSecText = if (s.enduranceSec > 0) (s.enduranceSec.toInt() % 60).toString() else ""
         overrideScore = s.overrideScore
         overrideSource = s.overrideSource
+        manualTotalText = if (s.manualTotal > 0.0) numText(s.manualTotal) else ""
         loaded = true
     }
 
@@ -148,6 +150,7 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
             (enduranceSecText.toDoubleOrNull() ?: 0.0),
         overrideScore = overrideScore,
         overrideSource = overrideSource,
+        manualTotal = manualTotalText.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0,
     )
 
     fun persist() {
@@ -217,8 +220,11 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
                     }
                 }
                 Text(
-                    if (result.fromEdu) "总分来源：$overrideSource（教务体育课成绩）"
-                    else "总分来源：七项加权计算 ${String.format(Locale.US, "%.1f", result.computedTotal)} 分",
+                    when {
+                        result.fromEdu -> "总分来源：$overrideSource（教务体育课成绩）"
+                        result.fromManual -> "总分来源：手动录入总分"
+                        else -> "总分来源：七项加权计算 ${String.format(Locale.US, "%.1f", result.computedTotal)} 分"
+                    },
                     color = InkGray, fontSize = 10.5.sp,
                 )
                 LinearProgressIndicator(
@@ -235,11 +241,11 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
             }
         }
 
-        // —— 教务成绩 ——
-        SettingsSection("教务成绩") {
+        // —— 成绩来源：教务优先，手动总分兜底 ——
+        SettingsSection("成绩来源") {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
                     onClick = {
@@ -263,6 +269,20 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
                 } else {
                     Text("读取教务「课程成绩查询」中的体育课成绩，按学期选择后作为体测总分。", color = InkGray, fontSize = 10.5.sp)
                 }
+                HorizontalDivider(color = Color.Gray.copy(alpha = 0.12f))
+                FieldCell(
+                    "体测总分（手动）",
+                    manualTotalText,
+                    { manualTotalText = it; persist() },
+                    "分", Modifier.fillMaxWidth(),
+                )
+                Text(
+                    if (result.fromEdu) "已读取教务成绩，手动总分暂不生效；如需使用手动值，请先点「改回七项加权计算」。"
+                    else if (result.fromManual) "当前使用手动录入总分；清空此格即回到七项加权计算。"
+                    else "大二体育为选修课，一般只公布总分：教务读不到时，直接在此录入总分。",
+                    color = if (result.fromEdu) Color(0xFFB45309) else InkGray,
+                    fontSize = 10.sp,
+                )
             }
         }
 
@@ -316,7 +336,7 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
         }
 
         // —— 成绩录入 ——
-        SettingsSection("成绩录入") {
+        SettingsSection("七项成绩（大一测算）") {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -367,20 +387,27 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
                     HorizontalDivider(color = Color.Gray.copy(alpha = 0.12f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("加权总分", color = InkDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(
+                        if (result.fromRecord) "体测总分（来自成绩记录）" else "加权总分",
+                        color = InkDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    )
                     Text(
                         String.format(Locale.US, "%.1f 分", result.total),
                         color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     )
                 }
-                if (!result.isComplete && !result.fromEdu) {
+                if (!result.isComplete && !result.fromRecord) {
                     Text("还有 ${result.items.size - result.filledCount} 项未填写，未填项按 0 分计算。", color = Color(0xFFB45309), fontSize = 10.5.sp)
+                }
+                if (result.fromRecord) {
+                    Text("当前总分来自成绩记录，七项单项得分仅供参考。", color = InkGray, fontSize = 10.5.sp)
                 }
             }
         }
 
         SettingsHint(
             "依据《国家学生体质健康标准（2014 年修订）》与学校 2025 年秋季体测方案。\n" +
+                "七项单项目测算适用于大一；大二体育为选修课，一般只公布总分，用「成绩来源」录入即可。\n" +
                 "总分低于 50 分者按结业处理；数据仅保存在本机。\n" +
                 "在综测「发展素质」中可一键同步二课学分与体测成绩。",
         )

@@ -22,10 +22,12 @@ data class TizhiInput(
     val jump: Double = 0.0,           // 立定跳远 cm
     val pullUp: Double = 0.0,         // 男引体向上 / 女一分钟仰卧起坐 次
     val enduranceSec: Double = 0.0,   // 耐力跑秒（男 1000 米 / 女 800 米）
-    /** 教务体育课成绩，大于 0 时作为体测总分 */
+    /** 教务体育课成绩，大于 0 时作为体测总分（优先级最高） */
     val overrideScore: Double = 0.0,
     /** 教务来源描述，如「2025-2026-1 体育I」 */
     val overrideSource: String = "",
+    /** 手动录入的体测总分，大于 0 时参与总分（大二体育为选修课，一般只公布总分） */
+    val manualTotal: Double = 0.0,
 )
 
 data class TizhiItem(
@@ -45,11 +47,14 @@ data class TizhiResult(
     val total: Double,
     val computedTotal: Double,
     val fromEdu: Boolean,
+    val fromManual: Boolean,
     val grade: String,
     val filledCount: Int,
 ) {
     val belowGraduation: Boolean get() = total < 50.0
     val isComplete: Boolean get() = filledCount == items.size
+    /** 总分是否来自成绩记录（教务或手动），此时七项单项得分不参与总分 */
+    val fromRecord: Boolean get() = fromEdu || fromManual
 }
 
 // —— 评分表：分值 → 达标阈值（从高到低） ——
@@ -185,8 +190,14 @@ fun evaluateTizhi(input: TizhiInput): TizhiResult {
     )
 
     val computedTotal = round(items.sumOf { it.weighted }.coerceIn(0.0, 100.0) * 10.0) / 10.0
+    // 总分来源优先级：教务体育课成绩 > 手动录入总分 > 七项加权
     val fromEdu = input.overrideScore > 0.0
-    val effective = if (fromEdu) round(input.overrideScore * 10.0) / 10.0 else computedTotal
+    val fromManual = !fromEdu && input.manualTotal > 0.0
+    val effective = when {
+        fromEdu -> round(input.overrideScore * 10.0) / 10.0
+        fromManual -> round(input.manualTotal * 10.0) / 10.0
+        else -> computedTotal
+    }
     val grade = when {
         effective >= 90.0 -> "优秀"
         effective >= 80.0 -> "良好"
@@ -201,6 +212,7 @@ fun evaluateTizhi(input: TizhiInput): TizhiResult {
         total = effective,
         computedTotal = computedTotal,
         fromEdu = fromEdu,
+        fromManual = fromManual,
         grade = grade,
         filledCount = filled,
     )
