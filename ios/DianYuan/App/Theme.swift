@@ -141,6 +141,11 @@ final class ThemeManager: ObservableObject {
         isDark ? hsl(skin.accentHue, 0.30, 0.21) : hsl(skin.accentHue, 0.70, 0.92)
     }
 
+    /// 警示色（不及格、删除类提示）：系统红在柔釉底上偏灰，换成同画布的暖红
+    var danger: Color {
+        isDark ? hsl(2, 0.62, 0.66) : hsl(2, 0.68, 0.47)
+    }
+
     // MARK: 玻璃材质分层
 
     var glassSurface: Color {

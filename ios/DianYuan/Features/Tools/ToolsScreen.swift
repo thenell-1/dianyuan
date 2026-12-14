@@ -12,6 +12,18 @@ struct ToolsScreen: View {
             List {
                 Section {
                     navRow(
+                        "成绩查询", "graduationcap.fill",
+                        "按学期分组 · 加权绩点与均分",
+                        destination: GradesScreen()
+                    )
+                } header: {
+                    Text("教务")
+                } footer: {
+                    Text("成绩来自教务同步缓存，只保存在本机，可在「我的」里清除。")
+                }
+
+                Section {
+                    navRow(
                         "二课学分", "checkmark.seal.fill",
                         "六类学分录入、等级与换算分",
                         destination: ErkeGradeView()
