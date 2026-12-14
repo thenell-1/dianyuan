@@ -60,6 +60,8 @@ jobs:
           cd "$GITHUB_WORKSPACE/artifacts"
           unzip -l *.ipa | head -20
           unzip -l *.ipa | grep -q "Payload/DianYuan.app/DianYuan" || (echo "::error::IPA 内缺少主可执行文件" && exit 1)
+          unzip -l *.ipa | grep -q "Payload/DianYuan.app/timetable_extract.js" || (echo "::error::IPA 内缺少教务课表抓取脚本" && exit 1)
+          unzip -l *.ipa | grep -q "Payload/DianYuan.app/grade_extract.js" || (echo "::error::IPA 内缺少教务成绩抓取脚本" && exit 1)
 
       - uses: actions/upload-artifact@v4
         with:

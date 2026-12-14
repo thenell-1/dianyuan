@@ -31,6 +31,11 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: DianYuan
+        excludes:
+          - "**/*.js"
+      # 教务抓取脚本与 Android 端逐字节一致，作为资源打进 App（注入 WKWebView 执行）
+      - path: DianYuan/Resources/JSExtract
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cn.gxdlxy.classassist

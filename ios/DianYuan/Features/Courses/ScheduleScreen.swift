@@ -7,9 +7,10 @@ import SwiftUI
 struct ScheduleScreen: View {
 
     @EnvironmentObject private var theme: ThemeManager
+    @EnvironmentObject private var scheduleStore: ScheduleStore
 
-    /// 当前查看的周次
-    @State private var week: Int = DemoSchedule.currentWeek()
+    /// 当前查看的周次；0 表示还没手动切过，跟随「今天所在周」
+    @State private var week: Int = 0
 
     /// 同一层级只能挂一个 sheet，用枚举统一管理
     private enum ActiveSheet: Identifiable {
@@ -27,21 +28,28 @@ struct ScheduleScreen: View {
     @State private var activeSheet: ActiveSheet?
 
     private let periodTimes = defaultPeriodTimes()
-    private let totalWeeks = DemoSchedule.weekCount
 
     /// 外层课表卡片圆角
     private static let cardCorner: CGFloat = 22
 
+    /// 实际展示的周次：未手动切换时跟随今天，切过的周次按课表总周数夹取
+    private var displayWeek: Int {
+        guard week > 0 else { return scheduleStore.currentWeek() }
+        return min(max(week, 1), totalWeeks)
+    }
+
+    private var totalWeeks: Int { scheduleStore.weekCount }
+
     private var weekCourses: [CourseBlock] {
-        DemoSchedule.courses(inWeek: week)
+        scheduleStore.courses(inWeek: displayWeek)
     }
 
     private var weekStart: Date {
-        DemoSchedule.weekStart(of: week)
+        scheduleStore.weekStart(of: displayWeek)
     }
 
     private var todayWeek: Int {
-        DemoSchedule.currentWeek()
+        scheduleStore.currentWeek()
     }
 
     var body: some View {
@@ -63,7 +71,7 @@ struct ScheduleScreen: View {
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .course(let course):
-                CourseDetailSheet(course: course, periodTimes: periodTimes, week: week)
+                CourseDetailSheet(course: course, periodTimes: periodTimes, week: displayWeek)
                     .environmentObject(theme)
             case .weekPicker:
                 weekPicker
@@ -80,7 +88,7 @@ struct ScheduleScreen: View {
                 activeSheet = .weekPicker
             } label: {
                 HStack(spacing: 4) {
-                    Text("第 \(week) 周")
+                    Text("第 \(displayWeek) 周")
                         .font(.system(size: 15, weight: .semibold))
                     Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
@@ -112,16 +120,17 @@ struct ScheduleScreen: View {
                     }
             }
             .buttonStyle(.plain)
-            .disabled(week == todayWeek)
-            .opacity(week == todayWeek ? 0.45 : 1)
+            .disabled(displayWeek == todayWeek)
+            .opacity(displayWeek == todayWeek ? 0.45 : 1)
         }
         .padding(.horizontal, 4)
         .padding(.top, 2)
     }
 
     private var termLabel: String {
-        let t = DemoSchedule.term
-        return "\(t.xnm % 100)-\((t.xnm + 1) % 100) 学年 第\(t.term)学期"
+        let t = scheduleStore.term
+        let base = "\(t.xnm % 100)-\((t.xnm + 1) % 100) 学年 第\(t.term)学期"
+        return scheduleStore.isDemo ? "\(base) · 示例数据" : base
     }
 
     /// 期末周 / 假期提示：网格照常显示，只在顶部给一句说明，不遮挡课表
@@ -153,14 +162,14 @@ struct ScheduleScreen: View {
             periodTimes: periodTimes,
             onSelect: { activeSheet = .course($0) }
         )
-        .id(week)
+        .id(displayWeek)
         .background(theme.glassSurface)
         .clipShape(RoundedRectangle(cornerRadius: Self.cardCorner, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Self.cardCorner, style: .continuous)
                 .strokeBorder(theme.glassEdge, lineWidth: 0.8)
         }
-        .animation(.easeInOut(duration: 0.18), value: week)
+        .animation(.easeInOut(duration: 0.18), value: displayWeek)
         .simultaneousGesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { value in
@@ -168,14 +177,14 @@ struct ScheduleScreen: View {
                     let dx = value.translation.width
                     let dy = value.translation.height
                     guard abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
-                    step(to: week + (dx < 0 ? 1 : -1))
+                    step(to: displayWeek + (dx < 0 ? 1 : -1))
                 }
         )
     }
 
     private func step(to target: Int) {
         let next = min(max(target, 1), totalWeeks)
-        guard next != week else { return }
+        guard next != displayWeek else { return }
         withAnimation(.easeInOut(duration: 0.18)) {
             week = next
         }
@@ -205,13 +214,13 @@ struct ScheduleScreen: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .foregroundStyle(w == week ? Color.white : theme.inkDark)
+                            .foregroundStyle(w == displayWeek ? Color.white : theme.inkDark)
                             .background(
-                                w == week ? theme.brand : theme.card,
+                                w == displayWeek ? theme.brand : theme.card,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                             .overlay {
-                                if w != week {
+                                if w != displayWeek {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .strokeBorder(theme.hairline, lineWidth: 0.6)
                                 }

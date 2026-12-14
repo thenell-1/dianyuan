@@ -1,7 +1,7 @@
 import Foundation
 
 /// 学年 + 学期序号（xnm：如 2025 表示 2025-2026 学年；term：1/2/3）
-struct TermSpec: Codable, Equatable {
+struct TermSpec: Codable, Hashable {
     let xnm: Int
     let term: Int
 
