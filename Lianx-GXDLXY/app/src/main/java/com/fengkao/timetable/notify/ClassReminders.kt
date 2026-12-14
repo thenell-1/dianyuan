@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fengkao.timetable.MainActivity
@@ -30,9 +31,15 @@ import java.time.Instant
 import java.time.LocalDateTime
 
 object ClassReminders {
+    private const val Tag = "ClassReminders"
     private const val Tick = "io.dongdian.timetable.CLASS_REMINDER"
     private const val When = "epoch_millis"
     private const val Channel = "dongdian_class"
+
+    /** 一次预排未来多条提醒：某一条被厂商省电策略丢弃时，后续提醒仍然有效。 */
+    private const val BATCH = 6
+    private const val RC_BASE = 8111
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
@@ -47,9 +54,30 @@ object ClassReminders {
         scope.launch {
             try {
                 val scheduled = intent.getLongExtra(When, 0L).takeIf { intent.action == Tick && it > 0 }
+                Log.d(Tag, "tick received, scheduled=$scheduled action=${intent.action}")
                 lock.withLock { update(context.applicationContext, scheduled) }
             } finally {
                 finished()
+            }
+        }
+    }
+
+    private fun pending(context: Context, slot: Int, whenMillis: Long?): PendingIntent? {
+        val intent = Intent(context, ClassReminderReceiver::class.java).setAction(Tick)
+        if (whenMillis != null) intent.putExtra(When, whenMillis)
+        val flags = if (whenMillis == null) {
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        }
+        return PendingIntent.getBroadcast(context, RC_BASE + slot, intent, flags)
+    }
+
+    private fun cancelAll(manager: AlarmManager, context: Context) {
+        for (slot in 0 until BATCH) {
+            pending(context, slot, null)?.let {
+                manager.cancel(it)
+                it.cancel()
             }
         }
     }
@@ -63,40 +91,47 @@ object ClassReminders {
         val term = snapshot?.let { TermSpec(it.xnm, it.term) } ?: preferred
         val calendar = CampusSchedule(term, app.container.settings.first(), snapshot)
         val manager = context.getSystemService(AlarmManager::class.java)
-        val pending = PendingIntent.getBroadcast(
-            context, 8111, Intent(context, ClassReminderReceiver::class.java).setAction(Tick),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        )
         if (scheduled != null) {
             val at = Instant.ofEpochMilli(scheduled).atZone(CampusZone).toLocalDateTime()
             if (at <= now && at >= now.minusHours(2)) {
-                calendar.nextReminders(at.minusNanos(1)).filter { it.whenAt == at }
-                    .forEachIndexed { index, event -> notify(context, event, index) }
+                val events = calendar.nextReminders(at.minusNanos(1)).filter { it.whenAt == at }
+                Log.d(Tag, "due events at $at: ${events.size}")
+                events.forEachIndexed { index, event -> notify(context, event, index) }
             }
         }
-        val next = calendar.nextReminders(now).firstOrNull()
-        if (next == null) {
-            pending?.let { manager.cancel(it); it.cancel() }
+        cancelAll(manager, context)
+        val upcoming = calendar.upcomingReminders(now, BATCH)
+        if (upcoming.isEmpty()) {
+            Log.d(Tag, "no upcoming reminders")
             return
         }
-        val time = next.whenAt.atZone(CampusZone).toInstant().toEpochMilli()
-        val alarm = PendingIntent.getBroadcast(
-            context, 8111,
-            Intent(context, ClassReminderReceiver::class.java).setAction(Tick).putExtra(When, time),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        try {
-            if (exactAllowed(context)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
-            else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
-        } catch (_: SecurityException) {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
+        upcoming.forEachIndexed { index, event ->
+            val time = event.whenAt.atZone(CampusZone).toInstant().toEpochMilli()
+            val alarm = pending(context, index, time) ?: return@forEachIndexed
+            try {
+                if (exactAllowed(context)) {
+                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
+                } else {
+                    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
+                }
+            } catch (_: SecurityException) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm)
+            }
+            Log.d(Tag, "scheduled #$index ${event.kind} ${event.slot.course.name} at ${event.whenAt}")
         }
     }
 
-    private fun notify(context: Context, event: ClassReminder, index: Int) {
-        if (!NoteReminders.canNotify(context)) return
-        val nm = context.getSystemService(NotificationManager::class.java)
+    private fun ensureChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(Channel, "上课提醒", NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    private fun notify(context: Context, event: ClassReminder, index: Int) {
+        if (!NoteReminders.canNotify(context)) {
+            Log.w(Tag, "notification blocked: permission or switch disabled")
+            return
+        }
+        ensureChannel(context)
         val course = event.slot.course
         val where = course.place.ifBlank { "教室待定" }
         val heading = when (event.kind) {
@@ -116,9 +151,35 @@ object ClassReminders {
             .setContentTitle("$where · $heading")
             .setContentText("${course.name} · ${event.slot.start.toLocalTime()}")
             .setContentIntent(openCourse).setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_REMINDER).build()
-        runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
+        val posted = runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
+        Log.d(Tag, "notify ${course.name} posted=${posted.isSuccess} err=${posted.exceptionOrNull()?.message}")
+    }
+
+    /** 发送一条带提示音的测试通知，用于确认渠道、权限与后台限制是否正常。 */
+    fun notifyTest(context: Context) {
+        if (!NoteReminders.canNotify(context)) {
+            Log.w(Tag, "test notification blocked: permission or switch disabled")
+            return
+        }
+        ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 8299,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, Channel)
+            .setSmallIcon(R.drawable.ic_stat_notice)
+            .setContentTitle("测试提醒 · 课前通知已就绪")
+            .setContentText("看到这条通知并听到提示音，说明提醒配置正常")
+            .setContentIntent(open).setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).build()
+        val posted = runCatching { NotificationManagerCompat.from(context).notify(8299, n) }
+        Log.d(Tag, "test notification posted=${posted.isSuccess} err=${posted.exceptionOrNull()?.message}")
     }
 }
 

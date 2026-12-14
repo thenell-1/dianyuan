@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
         com.fengkao.timetable.ui.tools.CampusToolAlarms.reschedule(this)
         // 确保自动同步的周期任务存在（关闭开关时会自动取消）
         lifecycleScope.launch { ScheduleSyncScheduler.ensureScheduled(this@MainActivity) }
+        // 课前提醒兜底：每 15 分钟重排一次，避免单条闹钟链断掉后提醒永久失效
+        com.fengkao.timetable.notify.ReminderRepairScheduler.ensureScheduled(this)
     }
 
     /** 桌面小组件与提醒通知 */

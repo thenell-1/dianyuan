@@ -108,4 +108,19 @@ class CampusSchedule(
         }
         return emptyList()
     }
+
+    /** 按时间顺序返回未来提醒（最多 limit 条），用于批量预排闹钟，避免单条链断裂后提醒永久失效。 */
+    fun upcomingReminders(after: LocalDateTime, limit: Int): List<ClassReminder> {
+        if (limit <= 0) return emptyList()
+        if (!settings.remindBefore && !settings.remindAtStart && !settings.remindEarly) return emptyList()
+        val out = ArrayList<ClassReminder>()
+        var day = maxOf(after.toLocalDate().minusDays(1), firstDay.minusDays(1))
+        while (day <= lastDay.plusDays(1)) {
+            out += (remindersFor(day) + remindersFor(day.plusDays(1)))
+                .filter { it.whenAt.toLocalDate() == day && it.whenAt > after }
+            if (out.size >= limit) break
+            day = day.plusDays(1)
+        }
+        return out.sortedBy { it.whenAt }.take(limit)
+    }
 }
