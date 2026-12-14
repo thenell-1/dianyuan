@@ -66,6 +66,18 @@ jobs:
           name: dianyuan-ios-ipa
           path: artifacts/*.ipa
 
+      - name: 编译测试 target（验证单测可编译，不阻塞出包）
+        working-directory: ios
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project DianYuan.xcodeproj \
+            -scheme DianYuan \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/test-build.log"
+
       - name: 创建 GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
