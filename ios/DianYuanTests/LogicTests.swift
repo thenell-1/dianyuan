@@ -148,13 +148,6 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(calcErke(ErkeCredits(total: 22)).grade, "满分")
     }
 
-    private extension ErkeCredits {
-        init(total: Double) {
-            // 把 total 全部塞到 thought，便于按总分测等级线
-            self.init(thought: total, work: 0, volunteer: 0, sports: 0, skill: 0, other: 0)
-        }
-    }
-
     // MARK: - 体测
 
     func testBmiScoreBands() {
@@ -288,5 +281,13 @@ final class LogicTests: XCTestCase {
     func testDemoScheduleCoursesHaveDistinctStableKeys() {
         let keys = DemoSchedule.courses.map(\.stableKey)
         XCTAssertEqual(keys.count, Set(keys).count, "存在 stableKey 冲突的课程格子")
+    }
+}
+
+/// 测试便捷构造：把 total 全部塞到 thought，便于按总分测等级线。
+/// extension 必须放在文件作用域，不能嵌套在 XCTestCase 里。
+private extension ErkeCredits {
+    init(total: Double) {
+        self.init(thought: total, work: 0, volunteer: 0, sports: 0, skill: 0, other: 0)
     }
 }
