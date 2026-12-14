@@ -42,7 +42,12 @@ struct JwxtSyncService {
 
     private let session: JwxtSession
 
-    init(session: JwxtSession = .shared) {
+    init() {
+        // 会话是 @MainActor 隔离的，不能写成默认参数（默认参数在非隔离上下文求值）
+        self.session = JwxtSession.shared
+    }
+
+    init(session: JwxtSession) {
         self.session = session
     }
 

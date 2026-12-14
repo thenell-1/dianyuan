@@ -37,24 +37,29 @@ final class JwxtEventChannel: @unchecked Sendable {
 
     /// 等待下一个事件；超时返回 nil（区分「页面没有动静」与「页面加载完成」）
     func receive(timeout: TimeInterval) async -> String? {
-        lock.lock()
-        if !buffer.isEmpty {
-            let event = buffer.removeFirst()
-            lock.unlock()
-            return event
-        }
+        // 锁操作全部收进同步辅助方法：async 上下文里直接用 NSLock 会触发并发告警
+        if let event = dequeue() { return event }
         let id = UUID()
-        lock.unlock()
 
         return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            lock.lock()
-            waiters.append((id, continuation))
-            lock.unlock()
+            register(id, continuation)
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(max(timeout, 0.05) * 1_000_000_000))
                 self.expire(id)
             }
         }
+    }
+
+    private func dequeue() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffer.isEmpty ? nil : buffer.removeFirst()
+    }
+
+    private func register(_ id: UUID, _ continuation: CheckedContinuation<String?, Never>) {
+        lock.lock()
+        waiters.append((id, continuation))
+        lock.unlock()
     }
 
     private func expire(_ id: UUID) {
@@ -133,7 +138,6 @@ final class JwxtSession {
 
     static let pageTimeout: TimeInterval = 45
     static let settleWindow: TimeInterval = 2.5
-    static let jsTimeout: TimeInterval = 10
 
     let webView: WKWebView
     private let navigator = JwxtNavigator()
@@ -209,8 +213,8 @@ final class JwxtSession {
         }
     }
 
-    /// 注入 JS 并取回字符串结果；超时或异常一律返回空串
-    func evalJS(_ script: String, timeout: TimeInterval = JwxtSession.jsTimeout) async -> String {
+    /// 注入 JS 并取回字符串结果；超时（默认 10s，与 Android 一致）或异常一律返回空串
+    func evalJS(_ script: String, timeout: TimeInterval = 10) async -> String {
         guard !script.isEmpty else { return "" }
         return await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
             let once = JwxtResumeOnce(continuation)
