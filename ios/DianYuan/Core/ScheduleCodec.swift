@@ -168,7 +168,7 @@ enum ScheduleShareCodec {
 }
 
 private func hasControlChar(_ s: String) -> Bool {
-    s.unicodeScalars.contains { $0.properties.isControl == true }
+    s.rangeOfCharacter(from: CharacterSet.controlCharacters) != nil
 }
 
 private extension String {
