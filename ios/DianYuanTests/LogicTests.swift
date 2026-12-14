@@ -243,4 +243,50 @@ final class LogicTests: XCTestCase {
         let loaded = AppStorage.load(ErkeCredits.self, forKey: key)
         XCTAssertEqual(loaded, original)
     }
+
+    // MARK: - 示例课表（阶段 C 课表数据源）
+
+    func testDemoScheduleCoursesAreValid() {
+        let periods = defaultPeriodTimes()
+        XCTAssertFalse(DemoSchedule.courses.isEmpty)
+        for c in DemoSchedule.courses {
+            XCTAssertFalse(c.name.isEmpty, "课名不能为空")
+            XCTAssertTrue((1...7).contains(c.dayOfWeek), "星期越界：\(c.name)")
+            XCTAssertGreaterThanOrEqual(c.startPeriod, 1, "起始节次越界：\(c.name)")
+            XCTAssertLessThanOrEqual(c.endPeriod, periods.count, "结束节次超出作息表：\(c.name)")
+            XCTAssertLessThanOrEqual(c.startPeriod, c.endPeriod, "节次区间倒挂：\(c.name)")
+            XCTAssertFalse(c.weeks.isEmpty, "周次不能为空：\(c.name)")
+        }
+    }
+
+    func testDemoScheduleWeekFilter() {
+        // 教学周（1–18 周）里任意一周都应有课，翻过去不会看到空白页
+        for week in 1...18 {
+            XCTAssertFalse(DemoSchedule.courses(inWeek: week).isEmpty, "第 \(week) 周无课")
+        }
+        // 第 19–20 周属期末周，最长的课也只到 18 周，应为空
+        XCTAssertTrue(DemoSchedule.courses(inWeek: 19).isEmpty)
+        // 只出现在 12 周内的课，第 13 周不应再出现
+        XCTAssertFalse(DemoSchedule.courses(inWeek: 13).map(\.name).contains("工程制图"))
+    }
+
+    func testDemoScheduleCurrentWeekInRange() {
+        let w = DemoSchedule.currentWeek()
+        XCTAssertGreaterThanOrEqual(w, 1)
+        XCTAssertLessThanOrEqual(w, DemoSchedule.weekCount)
+    }
+
+    func testDemoScheduleWeekStartIsMonday() {
+        for week in [1, 5, 16] {
+            let start = DemoSchedule.weekStart(of: week)
+            // Swift weekday: 1=周日, 2=周一
+            XCTAssertEqual(CampusCalendar.calendar.component(.weekday, from: start), 2,
+                           "第 \(week) 周起点不是周一")
+        }
+    }
+
+    func testDemoScheduleCoursesHaveDistinctStableKeys() {
+        let keys = DemoSchedule.courses.map(\.stableKey)
+        XCTAssertEqual(keys.count, Set(keys).count, "存在 stableKey 冲突的课程格子")
+    }
 }

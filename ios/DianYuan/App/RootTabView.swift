@@ -47,13 +47,13 @@ struct RootTabView: View {
     private func screen(for tab: DianYuanTab) -> some View {
         switch tab {
         case .courses:
-            PlaceholderScreen(title: "课程", subtitle: "课表周视图将在阶段 C 实现")
+            ScheduleScreen()
         case .day:
-            PlaceholderScreen(title: "日程", subtitle: "今日课程与待办将在阶段 C 实现")
+            PlaceholderScreen(title: "日程", subtitle: "今日课程与待办将在阶段 C 后续实现")
         case .tools:
-            PlaceholderScreen(title: "工具箱", subtitle: "综测 · 二课 · 体测将在阶段 B/C 实现")
+            PlaceholderScreen(title: "工具箱", subtitle: "综测 · 二课 · 体测将在阶段 C 后续实现")
         case .profile:
-            PlaceholderScreen(title: "我的", subtitle: "设置与关于将在阶段 C 实现")
+            PlaceholderScreen(title: "我的", subtitle: "设置与关于将在阶段 C 后续实现")
         }
     }
 }
