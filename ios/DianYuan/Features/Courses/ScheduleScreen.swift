@@ -8,6 +8,9 @@ struct ScheduleScreen: View {
 
     @EnvironmentObject private var theme: ThemeManager
     @EnvironmentObject private var scheduleStore: ScheduleStore
+    @EnvironmentObject private var customCourseStore: CustomCourseStore
+    @EnvironmentObject private var adjustmentStore: AdjustmentStore
+    @EnvironmentObject private var courseNoteStore: CourseNoteStore
 
     /// 当前查看的周次；0 表示还没手动切过，跟随「今天所在周」
     @State private var week: Int = 0
@@ -16,11 +19,17 @@ struct ScheduleScreen: View {
     private enum ActiveSheet: Identifiable {
         case course(CourseBlock)
         case weekPicker
+        case customCourseEditor
+        case customCourseManage
+        case adjustmentPicker
 
         var id: String {
             switch self {
-            case .course(let c): return "course-\(c.stableKey)"
-            case .weekPicker:    return "week-picker"
+            case .course(let c):   return "course-\(c.stableKey)"
+            case .weekPicker:      return "week-picker"
+            case .customCourseEditor: return "custom-course-editor"
+            case .customCourseManage: return "custom-course-manage"
+            case .adjustmentPicker:   return "adjustment-picker"
             }
         }
     }
@@ -40,8 +49,21 @@ struct ScheduleScreen: View {
 
     private var totalWeeks: Int { scheduleStore.weekCount }
 
+    /// 未叠加临时调课的基础课表：教务周课 + 自定义课程（按周过滤）
+    private var baseWeekCourses: [CourseBlock] {
+        let custom = customCourseStore.courses
+            .map { $0.toCourseBlock() }
+            .filter { $0.coversWeek(displayWeek) }
+        return scheduleStore.courses(inWeek: displayWeek) + custom
+    }
+
+    /// 最终展示的当周课表：在基础课表上叠加停课 / 调课 / 临时课
     private var weekCourses: [CourseBlock] {
-        scheduleStore.courses(inWeek: displayWeek)
+        AdjustmentMerge.apply(
+            courses: baseWeekCourses,
+            week: displayWeek,
+            adjustments: adjustmentStore.adjustments
+        )
     }
 
     private var weekStart: Date {
@@ -67,15 +89,67 @@ struct ScheduleScreen: View {
             .background(theme.backgroundGradient.ignoresSafeArea())
             .navigationTitle("课程")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            activeSheet = .customCourseEditor
+                        } label: {
+                            Label("添加自定义课程", systemImage: "plus.circle")
+                        }
+                        Button {
+                            activeSheet = .adjustmentPicker
+                        } label: {
+                            Label("临时调课", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        Button {
+                            activeSheet = .customCourseManage
+                        } label: {
+                            Label("自定义课程管理", systemImage: "list.bullet.rectangle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(theme.brand)
+                    }
+                }
+            }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .course(let course):
                 CourseDetailSheet(course: course, periodTimes: periodTimes, week: displayWeek)
                     .environmentObject(theme)
+                    .environmentObject(customCourseStore)
+                    .environmentObject(adjustmentStore)
+                    .environmentObject(courseNoteStore)
             case .weekPicker:
                 weekPicker
                     .environmentObject(theme)
+            case .customCourseEditor:
+                CustomCourseEditorSheet(
+                    original: nil,
+                    weekCount: totalWeeks,
+                    maxPeriod: periodTimes.count
+                ) { course in
+                    customCourseStore.add(course)
+                }
+                .environmentObject(theme)
+            case .customCourseManage:
+                CustomCourseManageSheet(
+                    weekCount: totalWeeks,
+                    maxPeriod: periodTimes.count
+                )
+                .environmentObject(theme)
+                .environmentObject(customCourseStore)
+            case .adjustmentPicker:
+                AdjustmentPickerSheet(
+                    courses: baseWeekCourses,
+                    week: displayWeek,
+                    maxPeriod: periodTimes.count
+                )
+                .environmentObject(theme)
+                .environmentObject(adjustmentStore)
             }
         }
     }

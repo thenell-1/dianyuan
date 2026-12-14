@@ -8,6 +8,12 @@ struct DianYuanApp: App {
     @StateObject private var scheduleStore = ScheduleStore()
     /// 成绩数据源
     @StateObject private var transcriptStore = TranscriptStore()
+    /// 自定义课程
+    @StateObject private var customCourseStore = CustomCourseStore()
+    /// 临时调课
+    @StateObject private var adjustmentStore = AdjustmentStore()
+    /// 课程笔记
+    @StateObject private var courseNoteStore = CourseNoteStore()
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +21,9 @@ struct DianYuanApp: App {
                 .environmentObject(theme)
                 .environmentObject(scheduleStore)
                 .environmentObject(transcriptStore)
+                .environmentObject(customCourseStore)
+                .environmentObject(adjustmentStore)
+                .environmentObject(courseNoteStore)
                 .preferredColorScheme(theme.isDark ? .dark : .light)
         }
     }

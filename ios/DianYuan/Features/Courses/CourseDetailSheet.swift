@@ -12,7 +12,11 @@ struct CourseDetailSheet: View {
     let week: Int
 
     @EnvironmentObject private var theme: ThemeManager
+    @EnvironmentObject private var adjustmentStore: AdjustmentStore
     @Environment(\.dismiss) private var dismiss
+
+    @State private var showAdjustment = false
+    @State private var showRevokedAlert = false
 
     private static let dayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 
@@ -29,6 +33,8 @@ struct CourseDetailSheet: View {
                             .font(.footnote)
                             .foregroundStyle(theme.inkGray)
                     }
+                    adjustmentSection
+                    CourseNotesSection(courseName: course.name)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -47,6 +53,84 @@ struct CourseDetailSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(theme.sheet)
+        .sheet(isPresented: $showAdjustment) {
+            AdjustmentSheet(course: course, week: week, maxPeriod: periodTimes.count)
+                .environmentObject(theme)
+                .environmentObject(adjustmentStore)
+        }
+        .alert("已撤销该调整", isPresented: $showRevokedAlert) {
+            Button("好", role: .cancel) {}
+        }
+    }
+
+    // MARK: - 临时调课
+
+    private var matchedAdjustments: [ScheduleAdjustment] {
+        CourseAdjustmentMatch.matching(adjustmentStore.adjustments, course: course, week: week)
+    }
+
+    private var adjustmentSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("临时调课")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.inkDark)
+                Text("第 \(week) 周")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.inkGray)
+                Spacer(minLength: 0)
+                Button {
+                    showAdjustment = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("调整")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(theme.brand)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(theme.brandSoft.opacity(0.75), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !matchedAdjustments.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(matchedAdjustments.indices, id: \.self) { index in
+                        let adjustment = matchedAdjustments[index]
+                        HStack(alignment: .center, spacing: 8) {
+                            Image(systemName: "calendar.badge.exclamationmark")
+                                .font(.system(size: 12))
+                                .foregroundStyle(theme.brand)
+                            Text(adjustmentDesc(adjustment))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(theme.inkDark)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Button("撤销") {
+                                adjustmentStore.remove(adjustment)
+                                showRevokedAlert = true
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(theme.danger)
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        if index < matchedAdjustments.count - 1 {
+                            divider
+                        }
+                    }
+                }
+                .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(theme.hairline, lineWidth: 0.6)
+                }
+            }
+        }
     }
 
     // MARK: - 标题区
