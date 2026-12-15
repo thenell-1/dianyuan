@@ -657,6 +657,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 日程页是否使用新版 dashboard 布局 */
+    fun setDayNewLayout(value: Boolean) {
+        viewModelScope.launch {
+            container.settings.setDayNewLayout(value)
+            reloadSettings()
+        }
+    }
+
     /** 工具箱自定义排序（CampusTool.name 列表） */
     fun setToolOrder(order: List<String>) {
         viewModelScope.launch {

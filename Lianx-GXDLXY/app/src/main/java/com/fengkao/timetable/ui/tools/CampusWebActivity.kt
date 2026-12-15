@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.fengkao.timetable.lockPhonePortrait
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -122,6 +123,7 @@ class CampusWebActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPhonePortrait()
         enableEdgeToEdge()
 
         val initialTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "校园服务" }

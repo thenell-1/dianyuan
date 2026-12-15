@@ -48,6 +48,7 @@ import androidx.lifecycle.lifecycleScope
 import com.fengkao.timetable.data.comprehensive.GradeVerifier
 import com.fengkao.timetable.data.dongdian.DongdianGrades
 import com.fengkao.timetable.data.dongdian.TranscriptData
+import com.fengkao.timetable.lockPhonePortrait
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -94,6 +95,7 @@ class GradeVerifyActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPhonePortrait()
         enableEdgeToEdge()
 
         onBackPressedDispatcher.addCallback(this) {

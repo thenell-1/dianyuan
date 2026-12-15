@@ -55,6 +55,8 @@ data class AppSettings(
     val termWeeks: Int = 16,
     /** 课表是否显示周六周日（默认显示工作日） */
     val showWeekend: Boolean = false,
+    /** 日程页是否使用新版 dashboard 布局（默认开启；关闭恢复经典列表布局） */
+    val dayNewLayout: Boolean = true,
     /** 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据） */
     val hiddenCourses: Set<String> = emptySet(),
     /** 工具箱自定义排序（CampusTool.name 列表；空表示默认顺序） */
@@ -162,6 +164,7 @@ class SettingsStore(private val context: Context) {
         val exams = stringPreferencesKey("local_exams")
         val termWeeks = intPreferencesKey("term_weeks")
         val showWeekend = booleanPreferencesKey("show_weekend")
+        val dayNewLayout = booleanPreferencesKey("day_new_layout")
         val hiddenCourses = stringPreferencesKey("hidden_courses_json")
         val toolOrder = stringPreferencesKey("tool_order_json")
         val nameOverrides = stringPreferencesKey("name_overrides_json")
@@ -203,6 +206,7 @@ class SettingsStore(private val context: Context) {
             exams = examsFrom(p[Keys.exams]),
             termWeeks = (p[Keys.termWeeks] ?: 16).coerceIn(4, 30),
             showWeekend = p[Keys.showWeekend] ?: false,
+            dayNewLayout = p[Keys.dayNewLayout] ?: true,
             hiddenCourses = p[Keys.hiddenCourses]
                 ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
                 ?.toSet()
@@ -365,6 +369,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setShowWeekend(value: Boolean) = context.dataStore.edit {
         it[Keys.showWeekend] = value
+    }
+
+    suspend fun setDayNewLayout(value: Boolean) = context.dataStore.edit {
+        it[Keys.dayNewLayout] = value
     }
 
     suspend fun setHiddenCourses(hidden: Set<String>) = context.dataStore.edit {

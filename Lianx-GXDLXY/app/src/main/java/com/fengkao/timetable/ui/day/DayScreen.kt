@@ -21,6 +21,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,9 @@ import com.fengkao.timetable.ui.todo.CampusTodoEditorSheet
 import com.fengkao.timetable.ui.todo.IcsImportSheet
 import com.fengkao.timetable.ui.todo.TodoLibrarySheet
 import com.fengkao.timetable.ui.todo.todoAccentColor
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -58,6 +61,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class DaySheetRoute { NewTask, NewExam, TaskList, ExamList, Detail, Edit }
+
+/** 等宽数字：让时间、数量等数值纵向对齐 */
+private val DAY_NUM_STYLE = TextStyle(fontFeatureSettings = "tnum")
+private val HH_MM = DateTimeFormatter.ofPattern("HH:mm")
 
 private data class TodayTimelineItem(
     val start: LocalTime,
@@ -177,11 +184,45 @@ internal fun DayScreen(
 
     val activePage = LocalPageActive.current
 
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 13.dp, bottom = FloatingTabBarClearance),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    // 待办/备考快捷入口（新旧两套布局共用）
+    val openNewTask: () -> Unit = { selectedTodoId = null; returnTo = null; sheet = DaySheetRoute.NewTask }
+    val openNewExam: () -> Unit = { selectedTodoId = null; returnTo = null; sheet = DaySheetRoute.NewExam }
+    val openTaskList: () -> Unit = { returnTo = null; sheet = DaySheetRoute.TaskList }
+    val openExamList: () -> Unit = { returnTo = null; sheet = DaySheetRoute.ExamList }
+    val openDetail: (CampusTodo) -> Unit = { todo ->
+        selectedTodoId = todo.id
+        returnTo = null
+        sheet = DaySheetRoute.Detail
+    }
+    val showGuide = activePage && state.bootstrapped && !state.settings.toolsTipSeen && sheet == null
+
+    if (state.settings.dayNewLayout) {
+        DayDashboard(
+            today = today,
+            now = now,
+            nowTime = campus.now.toLocalTime(),
+            todayTimeline = todayTimeline,
+            tasks = tasks,
+            exams = exams,
+            allTasksCount = allTasksCount,
+            allExamsCount = allExamsCount,
+            showGuide = showGuide,
+            onHideTip = { model.hideOnboardingTip(OnboardingTip.Tools) },
+            onImportIcs = { icsLauncher.launch(arrayOf("*/*")) },
+            onViewAllCourses = { model.setTab(DongdianTab.Courses.ordinal) },
+            onToggleTodo = { todo -> model.setCampusTodoDone(todo.id, !todo.done) },
+            onOpenDetail = openDetail,
+            onAddTask = openNewTask,
+            onAddExam = openNewExam,
+            onOpenTaskList = openTaskList,
+            onOpenExamList = openExamList,
+        )
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 13.dp, bottom = FloatingTabBarClearance),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -377,6 +418,7 @@ internal fun DayScreen(
                 }
             }
         }
+        }
     }
 
     when (val route = sheet) {
@@ -485,6 +527,313 @@ internal fun DayScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * 新版日程 dashboard：KPI 概览 + 下一节倒计时 hero + 紧凑时间轴 + 待办/备考卡片。
+ * 所有数据与交互复用 DayScreen 现有状态，保证与经典布局功能一致。
+ */
+@Composable
+private fun DayDashboard(
+    today: LocalDate,
+    now: Long,
+    nowTime: LocalTime,
+    todayTimeline: List<TodayTimelineItem>,
+    tasks: List<CampusTodo>,
+    exams: List<CampusTodo>,
+    allTasksCount: Int,
+    allExamsCount: Int,
+    showGuide: Boolean,
+    onHideTip: () -> Unit,
+    onImportIcs: () -> Unit,
+    onViewAllCourses: () -> Unit,
+    onToggleTodo: (CampusTodo) -> Unit,
+    onOpenDetail: (CampusTodo) -> Unit,
+    onAddTask: () -> Unit,
+    onAddExam: () -> Unit,
+    onOpenTaskList: () -> Unit,
+    onOpenExamList: () -> Unit,
+) {
+    val examAccent = Color(0xFFE11D48)
+    val todayCourseCount = remember(todayTimeline) { todayTimeline.count { !it.isExam } }
+    val nextItem = todayTimeline.firstOrNull { it.end > nowTime }
+
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 13.dp, bottom = FloatingTabBarClearance),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("日程", color = InkDark, fontSize = 33.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        today.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
+                        color = InkGray,
+                        fontSize = 14.sp,
+                    )
+                }
+                TextButton(
+                    onClick = onImportIcs,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp), tint = BrandGreen)
+                    Spacer(Modifier.width(4.dp))
+                    Text("导入 .ics", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (showGuide) {
+            item {
+                GuideCard(
+                    GuideMessage(
+                        "在这里管理待办与备考",
+                        "可粘贴群通知自动提炼截止时间；添加备考提醒后，考试日期和时间段会自动显示在课表里。",
+                        "知道了",
+                    ) { onHideTip() },
+                    Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // 概览：三项指标 + 下一节课程/考试
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        KpiTile(todayCourseCount, "今日课程", BrandGreen, Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(GlassEdge))
+                        KpiTile(tasks.size, "待办", InkDark, Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(GlassEdge))
+                        KpiTile(exams.size, "备考", examAccent, Modifier.weight(1f))
+                    }
+                    HorizontalDivider(color = GlassEdge)
+                    NextUpPanel(nextItem, nowTime)
+                }
+            }
+        }
+
+        // 今日课程时间轴（含当日考试时段）
+        item {
+            SectionHeader(title = "今日课程")
+            GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column {
+                    if (todayTimeline.isEmpty()) {
+                        Text("今天没有课程或考试安排", color = InkGray, fontSize = 14.sp)
+                    } else {
+                        val marker = todayTimeline.indexOfFirst { it.end > nowTime }.let {
+                            if (it < 0) todayTimeline.size else it
+                        }
+                        todayTimeline.forEachIndexed { index, rowItem ->
+                            if (index == marker) NowLine(nowTime.withSecond(0).withNano(0).toString())
+                            if (index > 0) HorizontalDivider(color = GlassEdge)
+                            TimelineRow(
+                                item = rowItem,
+                                onClick = rowItem.examTodo?.let { ex -> { onOpenDetail(ex) } },
+                            )
+                        }
+                        HorizontalDivider(color = GlassEdge)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onViewAllCourses)
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Text("在课表中查看全部 ›", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 待办区块
+        item {
+            SectionHeader(
+                title = if (tasks.isEmpty()) "待办" else "待办 (${tasks.size})",
+                onAdd = onAddTask,
+                onAll = if (allTasksCount > 0) onOpenTaskList else null,
+            )
+            GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column {
+                    if (tasks.isEmpty()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onAddTask)
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("还没有未完成的待办，点此直接添加", color = InkGray, fontSize = 14.sp)
+                            Text("+ 添加 ›", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        tasks.take(3).forEachIndexed { index, todo ->
+                            if (index > 0) HorizontalDivider(color = GlassEdge)
+                            InteractiveTodoRow(
+                                todo = todo,
+                                now = now,
+                                onToggleDone = { onToggleTodo(todo) },
+                                onClick = { onOpenDetail(todo) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 备考提醒区块
+        item {
+            SectionHeader(
+                title = if (exams.isEmpty()) "备考提醒" else "备考提醒 (${exams.size})",
+                onAdd = onAddExam,
+                onAll = if (allExamsCount > 0) onOpenExamList else null,
+            )
+            GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column {
+                    if (exams.isEmpty()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onAddExam)
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("还没有即将到来的考试，点此添加并同步到课表", color = InkGray, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            Text("+ 添加 ›", color = examAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        exams.take(3).forEachIndexed { index, exam ->
+                            if (index > 0) HorizontalDivider(color = GlassEdge)
+                            InteractiveExamRow(
+                                exam = exam,
+                                now = now,
+                                onClick = { onOpenDetail(exam) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KpiTile(value: Int, label: String, accent: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            value.toString(),
+            style = DAY_NUM_STYLE,
+            color = accent,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(label, color = InkGray, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun NextUpPanel(item: TodayTimelineItem?, nowTime: LocalTime) {
+    val examAccent = Color(0xFFE11D48)
+    val accent = if (item?.isExam == true) examAccent else BrandGreen
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (item == null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.EventAvailable, null, tint = InkGray, modifier = Modifier.size(18.dp))
+                Text("今日课程与考试均已结束", color = InkGray, fontSize = 14.sp)
+            }
+        } else {
+            val active = item.active || nowTime >= item.start
+            val minutesUntil = Duration.between(nowTime, item.start).toMinutes()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (active) "正在进行" else if (item.isExam) "下一场考试" else "下一节课",
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (active) "至 ${item.end.format(HH_MM)}" else when {
+                        minutesUntil <= 0L -> "即将开始"
+                        minutesUntil >= 60L -> "${minutesUntil / 60} 小时 ${minutesUntil % 60} 分后"
+                        else -> "$minutesUntil 分钟后"
+                    },
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = DAY_NUM_STYLE,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (item.isExam) {
+                    Text(
+                        "考试",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(accent)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                Text(
+                    item.title,
+                    color = InkDark,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${item.start.format(HH_MM)} – ${item.end.format(HH_MM)}",
+                    color = InkMid,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = DAY_NUM_STYLE,
+                )
+                if (item.subtitle.isNotBlank()) {
+                    Text(item.subtitle, color = InkGray, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (active) {
+                val total = Duration.between(item.start, item.end).toMinutes().coerceAtLeast(1L)
+                val elapsed = Duration.between(item.start, nowTime).toMinutes().coerceIn(0L, total)
+                LinearProgressIndicator(
+                    progress = { (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.padding(top = 2.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.15f),
+                )
+            }
+        }
     }
 }
 
@@ -619,6 +968,7 @@ private fun InteractiveTodoRow(
                 color = if (todo.isUrgent(now) || todo.isOverdue(now)) Color(0xFFE11D48) else accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
+                style = DAY_NUM_STYLE,
             )
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = InkGray, modifier = Modifier.size(18.dp))
@@ -672,6 +1022,7 @@ private fun InteractiveExamRow(
                 color = accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
+                style = DAY_NUM_STYLE,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.12f))
@@ -710,12 +1061,13 @@ private fun TimelineRow(
     ) {
         Column(Modifier.width(46.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                item.start.format(DateTimeFormatter.ofPattern("HH:mm")),
+                item.start.format(HH_MM),
                 color = if (item.active || item.isExam) accent else InkDark,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
+                style = DAY_NUM_STYLE,
             )
-            Text(item.end.format(DateTimeFormatter.ofPattern("HH:mm")), color = InkGray, fontSize = 11.sp)
+            Text(item.end.format(HH_MM), color = InkGray, fontSize = 11.sp, style = DAY_NUM_STYLE)
         }
         Box(Modifier.size(7.dp).background(accent.copy(alpha = if (item.active || item.isExam) 1f else .45f), CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

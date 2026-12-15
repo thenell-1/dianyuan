@@ -44,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.fengkao.timetable.TimetableApp
 import com.fengkao.timetable.data.dongdian.DongdianSemester
+import com.fengkao.timetable.lockPhonePortrait
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -103,6 +104,7 @@ class NationalImportActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPhonePortrait()
         enableEdgeToEdge()
 
         onBackPressedDispatcher.addCallback(this) {

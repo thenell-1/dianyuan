@@ -201,7 +201,9 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                 SettingsSection("课表显示") {
                                     SettingsItem("上课提醒", Icons.Outlined.Notifications, divider = true) { go(ProfilePage.REMINDERS) }
                                     SettingsSwitchItem("显示周末", Icons.Outlined.DateRange, "在课表中显示周六和周日",
-                                        settings.showWeekend, viewModel::setShowWeekend)
+                                        settings.showWeekend, viewModel::setShowWeekend, divider = true)
+                                    SettingsSwitchItem("新版日程界面", Icons.Outlined.Dashboard, "概览卡片式日程布局；关闭后恢复经典列表布局",
+                                        settings.dayNewLayout, viewModel::setDayNewLayout)
                                 }
                                 SettingsSection("课程与分享") {
                                     SettingsItem("管理已添加课程", Icons.AutoMirrored.Outlined.List, divider = true) { go(ProfilePage.COURSES) }

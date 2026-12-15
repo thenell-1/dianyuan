@@ -10,6 +10,7 @@ struct ProfileScreen: View {
     @EnvironmentObject private var scheduleStore: ScheduleStore
     @EnvironmentObject private var transcriptStore: TranscriptStore
 
+    @AppStorage("dianyuan.day.newLayout") private var dayNewLayout = true
     @State private var showSync = false
     @State private var showLogoutConfirm = false
 
@@ -136,6 +137,20 @@ struct ProfileScreen: View {
                 Text("深色").tag(true)
             }
             .pickerStyle(.segmented)
+            .listRowBackground(theme.card)
+
+            Toggle(isOn: $dayNewLayout) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("新版日程界面")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(theme.inkDark)
+                    Text("概览卡片式展示今日课程与待办；关闭后恢复经典列表布局")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.inkGray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(theme.brand)
             .listRowBackground(theme.card)
         } header: {
             Text("外观")

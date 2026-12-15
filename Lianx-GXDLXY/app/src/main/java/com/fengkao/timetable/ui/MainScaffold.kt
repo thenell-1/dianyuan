@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -124,6 +126,8 @@ object GlassBarState {
     var scrimBoost by mutableStateOf(0f)
 }
 private val BarHeight = 64.dp
+/** 大屏（平板）适配：内容最大宽度，超出时居中留白，避免手机布局被横向拉散 */
+private val MaxContentWidth = 600.dp
 internal val FloatingTabBarClearance = BarHeight + 24.dp
 private val PillHeight = 56.dp
 private val TabsCount = DongdianTab.entries.size
@@ -258,8 +262,16 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(appBackground())
+            .background(appBackground()),
+        contentAlignment = Alignment.Center,
     ) {
+      // 平板等大屏：背景铺满全屏，交互内容限宽居中（手机宽度小于上限时行为不变）
+      Box(
+          Modifier
+              .fillMaxHeight()
+              .widthIn(max = MaxContentWidth)
+              .fillMaxWidth()
+      ) {
         // 内容注册为玻璃折射源：底栏实时折射滚动的课程卡片
         Box(
             Modifier
@@ -360,6 +372,7 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
                     .padding(bottom = 10.dp),
             )
         }
+      }
     }
 
 }

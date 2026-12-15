@@ -12,19 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.fengkao.timetable.data.sync.ScheduleSyncScheduler
-import com.fengkao.timetable.ui.LaunchSplashOverlay
-import com.fengkao.timetable.ui.LaunchSplashState
 import com.fengkao.timetable.ui.MainScaffold
 import com.fengkao.timetable.ui.MainViewModel
+import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.SageBg
 import com.fengkao.timetable.ui.theme.TimetableTheme
 import com.fengkao.timetable.widget.WidgetClicks
@@ -37,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPhonePortrait()
         enableEdgeToEdge()
         handleWidgetIntent(intent)
         setContent {
@@ -87,30 +83,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showSplash by remember { mutableStateOf(!LaunchSplashState.hasPlayed) }
 
     Box(Modifier.fillMaxSize()) {
-        when {
-            !state.bootstrapped -> Box(
-                Modifier.fillMaxSize().background(if (showSplash) Color(0xFF082047) else SageBg),
+        if (!state.bootstrapped) {
+            Box(
+                Modifier.fillMaxSize().background(SageBg),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!showSplash) {
-                    CircularProgressIndicator(color = com.fengkao.timetable.ui.theme.BrandGreen)
-                }
+                CircularProgressIndicator(color = BrandGreen)
             }
-
-            else -> MainScaffold(viewModel, startupReady = !showSplash)
-        }
-
-        if (showSplash) {
-            LaunchSplashOverlay(
-                readyToExit = state.bootstrapped,
-                onFinished = {
-                    LaunchSplashState.hasPlayed = true
-                    showSplash = false
-                },
-            )
+        } else {
+            MainScaffold(viewModel)
         }
     }
 }

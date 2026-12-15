@@ -29,6 +29,9 @@ enum DianYuanTab: Int, CaseIterable, Identifiable {
 }
 
 struct RootTabView: View {
+    /// 大屏（iPad 竖屏/横屏）适配：内容限宽居中，避免列表与课表被横向拉散；手机宽度小于上限时不受影响
+    private let maxContentWidth: CGFloat = 600
+
     @EnvironmentObject private var theme: ThemeManager
     @State private var selection: DianYuanTab = .courses
 
@@ -36,10 +39,13 @@ struct RootTabView: View {
         TabView(selection: $selection) {
             ForEach(DianYuanTab.allCases) { tab in
                 screen(for: tab)
+                    .frame(maxWidth: maxContentWidth)
+                    .frame(maxWidth: .infinity)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
         }
+        .background(theme.backgroundGradient.ignoresSafeArea())
         .tint(theme.brand)
     }
 
