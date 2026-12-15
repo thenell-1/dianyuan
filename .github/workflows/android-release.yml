@@ -38,6 +38,11 @@ jobs:
           CLEAN=$(printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
           echo "secret length: ${#KEYSTORE_B64} / sanitized: ${#CLEAN} (mod4=$(( ${#CLEAN} % 4 )))"
           echo "head: ${CLEAN:0:16}  tail: ${CLEAN: -16}"
+          # 常见误填：贴成了生成密钥的命令文本，而不是命令执行结果
+          if [ "${#CLEAN}" -lt 1000 ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 仅 ${#CLEAN} 字符，看起来是命令文本而非 Base64 结果；请执行命令后粘贴输出（约 3492 字符）"
+            exit 1
+          fi
           # 补齐缺失的 '=' 填充，避免 base64 因长度不足报 invalid input
           case $(( ${#CLEAN} % 4 )) in
             2) CLEAN="${CLEAN}==" ;;
