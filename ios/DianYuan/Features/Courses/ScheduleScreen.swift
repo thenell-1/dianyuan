@@ -22,6 +22,8 @@ struct ScheduleScreen: View {
         case customCourseEditor
         case customCourseManage
         case adjustmentPicker
+        case scheduleExport
+        case scheduleImport
 
         var id: String {
             switch self {
@@ -30,6 +32,8 @@ struct ScheduleScreen: View {
             case .customCourseEditor: return "custom-course-editor"
             case .customCourseManage: return "custom-course-manage"
             case .adjustmentPicker:   return "adjustment-picker"
+            case .scheduleExport:     return "schedule-export"
+            case .scheduleImport:     return "schedule-import"
             }
         }
     }
@@ -107,6 +111,17 @@ struct ScheduleScreen: View {
                         } label: {
                             Label("自定义课程管理", systemImage: "list.bullet.rectangle")
                         }
+                        Divider()
+                        Button {
+                            activeSheet = .scheduleExport
+                        } label: {
+                            Label("导出课表", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            activeSheet = .scheduleImport
+                        } label: {
+                            Label("导入课表", systemImage: "square.and.arrow.down")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .font(.system(size: 17, weight: .medium))
@@ -150,6 +165,15 @@ struct ScheduleScreen: View {
                 )
                 .environmentObject(theme)
                 .environmentObject(adjustmentStore)
+            case .scheduleExport:
+                ScheduleExportSheet()
+                    .environmentObject(theme)
+                    .environmentObject(scheduleStore)
+                    .environmentObject(customCourseStore)
+            case .scheduleImport:
+                ScheduleImportSheet()
+                    .environmentObject(theme)
+                    .environmentObject(scheduleStore)
             }
         }
     }

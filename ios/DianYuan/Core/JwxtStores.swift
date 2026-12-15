@@ -77,6 +77,16 @@ final class ScheduleStore: ObservableObject {
         AppStorage.saveFile(cached, filename: Self.filename)
     }
 
+    /// 写入一份分享课表：覆盖当前学期导入的课程，保留本机其他数据（自定义课程、笔记、调课记录独立存储）
+    func apply(shared: SharedSchedule, term: TermSpec) {
+        var cached = toLocalSchedule(data: shared, term: term, previous: schedule)
+        cached.xnm = term.xnm
+        cached.term = term.term
+        cached.fetchedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        schedule = cached
+        AppStorage.saveFile(cached, filename: Self.filename)
+    }
+
     func clear() {
         schedule = nil
         AppStorage.removeFile(filename: Self.filename)
