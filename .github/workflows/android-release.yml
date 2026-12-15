@@ -34,8 +34,16 @@ jobs:
           KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
-          # 先剔除非 Base64 字符（换行、空格、引号、BOM、复制带入的提示符等），再解码
-          printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=' | base64 -d > ~/.android/debug.keystore
+          # 先剔除非 Base64 字符（换行、空格、引号、BOM、复制带入的提示符等）
+          CLEAN=$(printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
+          echo "secret length: ${#KEYSTORE_B64} / sanitized: ${#CLEAN} (mod4=$(( ${#CLEAN} % 4 )))"
+          echo "head: ${CLEAN:0:16}  tail: ${CLEAN: -16}"
+          # 补齐缺失的 '=' 填充，避免 base64 因长度不足报 invalid input
+          case $(( ${#CLEAN} % 4 )) in
+            2) CLEAN="${CLEAN}==" ;;
+            3) CLEAN="${CLEAN}=" ;;
+          esac
+          printf '%s' "$CLEAN" | base64 -d > ~/.android/debug.keystore
           SIZE=$(stat -c%s ~/.android/debug.keystore)
           echo "keystore size: ${SIZE} bytes"
           if [ "$SIZE" -lt 1000 ]; then
