@@ -318,8 +318,7 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
             }
         }
 
-        // 排课模式：返回键先退出排课，而不是退出应用
-        BackHandler(enabled = arrangeActive) { arrangeActive = false }
+        // 排课模式（含编辑自排课程）的返回键由 ScheduleScreen 自身处理：退出排课并清空草稿
 
         // 主界面防误触：2 秒内连续两次返回才退出应用
         var lastBackAt by remember { mutableStateOf(0L) }

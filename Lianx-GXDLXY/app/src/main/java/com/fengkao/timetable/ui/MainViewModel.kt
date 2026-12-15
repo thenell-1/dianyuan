@@ -722,6 +722,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reloadSettings()
     }
 
+    /** 整体替换一组自排课程：用于编辑自排课程（移除旧时段、写入新时段）或批量删除 */
+    fun replaceCustomCourses(
+        remove: List<com.fengkao.timetable.data.model.CustomCourse>,
+        add: List<com.fengkao.timetable.data.model.CustomCourse>,
+    ) = viewModelScope.launch {
+        container.settings.replaceCustomCourses(remove, add)
+        reloadSettings()
+    }
+
     /** 添加临时调课规则（Cancel / Move / AddExtra），独立存储不覆盖原始课表 */
     fun addScheduleAdjustment(adj: com.fengkao.timetable.data.model.ScheduleAdjustment) = viewModelScope.launch {
         container.settings.addScheduleAdjustment(adj)

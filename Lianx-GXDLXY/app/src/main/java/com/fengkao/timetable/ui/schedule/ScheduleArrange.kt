@@ -116,21 +116,31 @@ class ArrangeState(
     termWeeks: Int,
     prefillName: String = "",
     prefillPlace: String = "",
+    prefillTeacher: String = "",
     prefillSlots: List<ArrangeSlot> = listOf(ArrangeSlot(1, 1, 2)),
     prefillWeek: Int? = null,
+    prefillStartWeek: Int? = null,
+    prefillEndWeek: Int? = null,
+    prefillOdd: Boolean = false,
+    prefillEven: Boolean = false,
+    isEditing: Boolean = false,
 ) {
     val allCourses: List<CourseBlock> = courses
     val totalWeeks: Int = termWeeks
+    /** 是否处于「编辑已有自排课程」模式（仅影响保存按钮文案） */
+    val isEditing: Boolean = isEditing
 
     var name by mutableStateOf(prefillName)
     var place by mutableStateOf(prefillPlace)
-    var teacher by mutableStateOf("")
+    var teacher by mutableStateOf(prefillTeacher)
     var slots by mutableStateOf(prefillSlots.ifEmpty { listOf(ArrangeSlot(1, 1, 2)) })
     var activeIndex by mutableStateOf(0)
-    var startWeek by mutableStateOf(prefillWeek ?: 1)
-    var endWeek by mutableStateOf(prefillWeek ?: termWeeks)
-    var oddOnly by mutableStateOf(false)
-    var evenOnly by mutableStateOf(false)
+    var startWeek by mutableStateOf(prefillStartWeek ?: prefillWeek ?: 1)
+    var endWeek by mutableStateOf(
+        (prefillEndWeek ?: prefillWeek ?: termWeeks).coerceAtLeast(prefillStartWeek ?: prefillWeek ?: 1)
+    )
+    var oddOnly by mutableStateOf(prefillOdd && !prefillEven)
+    var evenOnly by mutableStateOf(prefillEven && !prefillOdd)
     var weekAnchor by mutableStateOf<Int?>(null)
     var showWeekPick by mutableStateOf(false)
 
@@ -322,7 +332,10 @@ class ArrangeState(
 
 /** 排课模式下顶替"问候 + 智能卡"的窄条：明示当前处于画布编辑态 */
 @Composable
-fun ArrangeTopBar(onExit: () -> Unit) {
+fun ArrangeTopBar(
+    onExit: () -> Unit,
+    text: String = "画布排课模式 · 点空白格或拖色块",
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -338,7 +351,7 @@ fun ArrangeTopBar(onExit: () -> Unit) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            "画布排课模式 · 点空白格或拖色块",
+            text,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -654,7 +667,8 @@ fun ArrangePanel(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    if (valid) "排入课表 (${state.slots.joinToString("、") { it.shortText() }})"
+                    if (valid) (if (state.isEditing) "保存修改" else "排入课表") +
+                        " (${state.slots.joinToString("、") { it.shortText() }})"
                     else "请先填写课程名称",
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,

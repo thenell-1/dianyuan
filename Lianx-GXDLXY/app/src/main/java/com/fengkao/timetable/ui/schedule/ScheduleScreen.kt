@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
@@ -199,6 +201,13 @@ internal fun ScheduleScreen(
         onDispose { setArrangeMode(false) }
     }
     var detailCourse by remember { mutableStateOf<CourseBlock?>(null) }
+    // 正在编辑的自排课程（原有时段整体带出，保存后整体替换）
+    var editingCustom by remember { mutableStateOf<List<com.fengkao.timetable.data.model.CustomCourse>>(emptyList()) }
+    // 排课/编辑模式按系统返回键等同「取消」，不直接退出应用
+    androidx.activity.compose.BackHandler(enabled = arrange != null) {
+        arrange = null
+        editingCustom = emptyList()
+    }
     var detailExamId by remember { mutableStateOf<String?>(null) }
     var editingExam by remember { mutableStateOf<CampusTodo?>(null) }
     // 备考详情/编辑为全屏二级页面：通知外层收起底部导航栏，避免保存按钮被底栏遮挡
@@ -411,7 +420,10 @@ internal fun ScheduleScreen(
                 }
             } else {
                 // 排课模式下顶替问候与智能卡的窄条：把可视高度全部让给课表
-                ArrangeTopBar(onExit = { arrange = null })
+                ArrangeTopBar(
+                    onExit = { arrange = null; editingCustom = emptyList() },
+                    text = if (editingCustom.isNotEmpty()) "编辑自排课程 · 拖动色块调整时段" else "画布排课模式 · 点空白格或拖色块",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -475,12 +487,20 @@ internal fun ScheduleScreen(
                 ArrangePanel(
                     state = a,
                     periodTimes = settings.periodTimes(),
-                    onCancel = { arrange = null },
+                    onCancel = { arrange = null; editingCustom = emptyList() },
                     onSave = {
-                        a.build().forEach { viewModel.addCustomCourse(it) }
-                        arrange = null
+                        val built = a.build()
                         val label = a.name.trim()
-                        Toast.makeText(context, "已排入课表：$label", Toast.LENGTH_SHORT).show()
+                        if (editingCustom.isNotEmpty()) {
+                            viewModel.replaceCustomCourses(editingCustom, built)
+                            editingCustom = emptyList()
+                            arrange = null
+                            Toast.makeText(context, "已保存修改：$label", Toast.LENGTH_SHORT).show()
+                        } else {
+                            built.forEach { viewModel.addCustomCourse(it) }
+                            arrange = null
+                            Toast.makeText(context, "已排入课表：$label", Toast.LENGTH_SHORT).show()
+                        }
                     },
                 )
             }
@@ -606,6 +626,19 @@ internal fun ScheduleScreen(
 
     // ---- 课程详情 ----
     detailCourse?.let { course ->
+        // 自排课程判定：stableKey + 地点 + 周次全部对得上才算自排课，避免误认同名教务课
+        val customGroup = remember(course, settings.customCourses) {
+            val matched = settings.customCourses.firstOrNull {
+                val block = it.toCourseBlock()
+                block.stableKey == course.stableKey && it.place == course.place && block.weeks == course.weeks
+            }
+            if (matched == null) emptyList() else settings.customCourses.filter { c ->
+                c.name == matched.name && c.place == matched.place && c.teacher == matched.teacher &&
+                    c.startWeek == matched.startWeek && c.endWeek == matched.endWeek &&
+                    c.oddOnly == matched.oddOnly && c.evenOnly == matched.evenOnly
+            }
+        }
+        var confirmDeleteCustom by remember(course.stableKey) { mutableStateOf(false) }
         var noteEditor by remember(course.stableKey) { mutableStateOf<CourseNote?>(null) }
         var noteEditorOpen by remember(course.stableKey) { mutableStateOf(false) }
         // 查看与编辑分两层：点笔记先看（大图/全文），要改再点笔进编辑器
@@ -638,7 +671,7 @@ internal fun ScheduleScreen(
         }
         // 详情页在「查看/编辑」开着时收起：两层 BottomSheet 叠在一起，下层卡片会透上来，
         // 看起来像渲染错位；关掉上层（保存/返回）详情页会原样回来
-        if (!noteEditorOpen && noteView == null && !adjOpen && !iconPickerOpen && !renameOpen) {
+        if (!noteEditorOpen && noteView == null && !adjOpen && !iconPickerOpen && !renameOpen && !confirmDeleteCustom) {
             CourseDetailSheet(
                 course = course,
                 displayName = displayName,
@@ -661,6 +694,57 @@ internal fun ScheduleScreen(
                 },
                 onOpenIconPicker = { iconPickerOpen = true },
                 onOpenRename = { renameOpen = true },
+                isCustomCourse = customGroup.isNotEmpty(),
+                onEditCustom = {
+                    val src = customGroup.firstOrNull()
+                    if (src != null) {
+                        editingCustom = customGroup
+                        detailCourse = null
+                        arrange = buildArrangeState(
+                            courses = courses,
+                            termWeeks = state.termWeeks,
+                            prefillName = src.name,
+                            prefillPlace = src.place,
+                            prefillTeacher = src.teacher,
+                            prefillStartWeek = src.startWeek,
+                            prefillEndWeek = src.endWeek,
+                            prefillOdd = src.oddOnly,
+                            prefillEven = src.evenOnly,
+                            prefillSlots = customGroup
+                                .sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }))
+                                .map { ArrangeSlot(it.dayOfWeek, it.startPeriod, it.endPeriod) },
+                        )
+                    }
+                },
+                onDeleteCustom = { confirmDeleteCustom = true },
+            )
+        }
+        if (confirmDeleteCustom && customGroup.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteCustom = false },
+                title = { Text("删除自排课程？", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "将删除《${customGroup.first().name}》的全部 ${customGroup.size} 个上课时段，删除后无法恢复。",
+                        color = InkMid,
+                        fontSize = 14.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.replaceCustomCourses(customGroup, emptyList())
+                        confirmDeleteCustom = false
+                        detailCourse = null
+                        Toast.makeText(context, "已删除自排课程：${customGroup.first().name}", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text("删除", color = Color(0xFFE11D48), fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteCustom = false }) {
+                        Text("取消", color = InkMid)
+                    }
+                },
             )
         }
         if (iconPickerOpen) {
@@ -994,6 +1078,9 @@ private fun CourseDetailSheet(
     onRemoveAdjustment: (ScheduleAdjustment) -> Unit,
     onOpenIconPicker: () -> Unit,
     onOpenRename: () -> Unit,
+    isCustomCourse: Boolean = false,
+    onEditCustom: () -> Unit = {},
+    onDeleteCustom: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1096,6 +1183,55 @@ private fun CourseDetailSheet(
                     )
                 }
                 Text("›", fontSize = 16.sp, color = InkGray)
+            }
+
+            if (isCustomCourse) {
+                Spacer(Modifier.height(10.dp))
+                // 自排课程：可二次编辑（名称/地点/教师/时段/周次整体带出）
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChipBg)
+                        .clickable(onClick = onEditCustom)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = BrandGreen)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("编辑自排课程", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = InkDark)
+                        Text(
+                            "修改名称、地点、教师、时段或周次",
+                            fontSize = 11.sp,
+                            color = InkGray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text("›", fontSize = 16.sp, color = InkGray)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChipBg)
+                        .clickable(onClick = onDeleteCustom)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = Color(0xFFE11D48))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "删除自排课程",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFE11D48),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("›", fontSize = 16.sp, color = InkGray)
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -1631,14 +1767,31 @@ private fun SearchResultRow(
 
 
 
-private fun buildArrangeState(courses: List<CourseBlock>, termWeeks: Int): ArrangeState =
+private fun buildArrangeState(
+    courses: List<CourseBlock>,
+    termWeeks: Int,
+    prefillName: String = "",
+    prefillPlace: String = "",
+    prefillTeacher: String = "",
+    prefillStartWeek: Int? = null,
+    prefillEndWeek: Int? = null,
+    prefillOdd: Boolean = false,
+    prefillEven: Boolean = false,
+    prefillSlots: List<ArrangeSlot>? = null,
+): ArrangeState =
     ArrangeState(
         courses = courses,
         termWeeks = termWeeks,
-        prefillName = "",
-        prefillPlace = "",
-        prefillSlots = listOf(firstFreeSlot(courses, TermCalculator.today().dayOfWeek.value)),
+        prefillName = prefillName,
+        prefillPlace = prefillPlace,
+        prefillTeacher = prefillTeacher,
+        prefillSlots = prefillSlots ?: listOf(firstFreeSlot(courses, TermCalculator.today().dayOfWeek.value)),
         prefillWeek = null,
+        prefillStartWeek = prefillStartWeek,
+        prefillEndWeek = prefillEndWeek,
+        prefillOdd = prefillOdd,
+        prefillEven = prefillEven,
+        isEditing = prefillSlots != null,
     )
 
 /** 从指定那天开始，找第一段没被占用的两节课 */

@@ -72,6 +72,7 @@ data class ExamCourseOption(
     val endPeriod: Int,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CampusTodoEditorSheet(
     existing: CampusTodo?,
@@ -273,33 +274,53 @@ internal fun CampusTodoEditorSheet(
         )
 
         if (isExam && knownCourses.isNotEmpty()) {
+            val courseNames = remember(knownCourses) { knownCourses.distinct().sorted() }
+            var courseMenuExpanded by remember { mutableStateOf(false) }
             Text("从课表选科目（选中后自动关联该课程）", color = InkGray, fontSize = 11.5.sp)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ExposedDropdownMenuBox(
+                expanded = courseMenuExpanded,
+                onExpandedChange = { courseMenuExpanded = it },
             ) {
-                knownCourses.distinct().sorted().forEach { course ->
-                    FilterChip(
-                        selected = title == course,
-                        onClick = {
-                            title = course
-                            issue = ""
-                            val option = knownCourseOptions.firstOrNull { it.name == course }
-                            if (option != null) {
-                                if (termStart != null) {
-                                    useWeekPicker = true
-                                    pickedDow = option.dayOfWeek.coerceIn(1, 7)
+                OutlinedTextField(
+                    value = title.takeIf { it in courseNames }.orEmpty(),
+                    onValueChange = {},
+                    readOnly = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    label = { Text("课表科目") },
+                    placeholder = { Text("点此展开选择") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = courseMenuExpanded) },
+                    singleLine = true,
+                )
+                ExposedDropdownMenu(
+                    expanded = courseMenuExpanded,
+                    onDismissRequest = { courseMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 320.dp),
+                ) {
+                    courseNames.forEach { course ->
+                        DropdownMenuItem(
+                            text = { Text(course, fontSize = 13.sp) },
+                            onClick = {
+                                courseMenuExpanded = false
+                                title = course
+                                issue = ""
+                                val option = knownCourseOptions.firstOrNull { it.name == course }
+                                if (option != null) {
+                                    if (termStart != null) {
+                                        useWeekPicker = true
+                                        pickedDow = option.dayOfWeek.coerceIn(1, 7)
+                                    }
+                                    periodTimes.getOrNull(option.startPeriod - 1)?.let {
+                                        startClockMinute = it.startHour * 60 + it.startMinute
+                                    }
+                                    periodTimes.getOrNull(option.endPeriod - 1)?.let {
+                                        endClockMinute = it.endHour * 60 + it.endMinute
+                                    }
                                 }
-                                periodTimes.getOrNull(option.startPeriod - 1)?.let {
-                                    startClockMinute = it.startHour * 60 + it.startMinute
-                                }
-                                periodTimes.getOrNull(option.endPeriod - 1)?.let {
-                                    endClockMinute = it.endHour * 60 + it.endMinute
-                                }
-                            }
-                        },
-                        label = { Text(course, fontSize = 12.sp) },
-                    )
+                            },
+                        )
+                    }
                 }
             }
         }

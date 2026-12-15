@@ -426,6 +426,22 @@ class SettingsStore(private val context: Context) {
         )
     }
 
+    /** 整体替换一组自排课程：一次写入里先移除旧记录再追加新记录（编辑自排课程用） */
+    suspend fun replaceCustomCourses(
+        remove: List<com.fengkao.timetable.data.model.CustomCourse>,
+        add: List<com.fengkao.timetable.data.model.CustomCourse>,
+    ) = context.dataStore.edit { p ->
+        val cur = runCatching {
+            Json.decodeFromString(ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()), p[Keys.customCourses] ?: "[]")
+        }.getOrNull() ?: emptyList()
+        val next = cur.filterNot { it in remove } + add
+        if (next.isEmpty()) p.remove(Keys.customCourses)
+        else p[Keys.customCourses] = json.encodeToString(
+            ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()),
+            next,
+        )
+    }
+
     /** 临时调课规则独立管道：Cancel/Move/AddExtra 三种，每加一条 append 到列表 */
     suspend fun addScheduleAdjustment(adj: ScheduleAdjustment) = context.dataStore.edit { p ->
         val cur = runCatching {
