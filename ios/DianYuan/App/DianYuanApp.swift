@@ -14,6 +14,8 @@ struct DianYuanApp: App {
     @StateObject private var adjustmentStore = AdjustmentStore()
     /// 课程笔记
     @StateObject private var courseNoteStore = CourseNoteStore()
+    /// 本地待办
+    @StateObject private var todoStore = TodoStore()
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +26,7 @@ struct DianYuanApp: App {
                 .environmentObject(customCourseStore)
                 .environmentObject(adjustmentStore)
                 .environmentObject(courseNoteStore)
+                .environmentObject(todoStore)
                 .preferredColorScheme(theme.isDark ? .dark : .light)
         }
     }

@@ -7,7 +7,7 @@ import SwiftUI
 struct DayScreen: View {
 
     @EnvironmentObject private var theme: ThemeManager
-    @StateObject private var store = TodoStore()
+    @EnvironmentObject private var todoStore: TodoStore
 
     @State private var showAdd = false
 
@@ -37,7 +37,7 @@ struct DayScreen: View {
             }
         }
         .sheet(isPresented: $showAdd) {
-            AddTodoSheet { store.add($0) }
+            TodoEditorSheet(existing: nil) { todoStore.add($0) }
                 .environmentObject(theme)
         }
     }
@@ -161,7 +161,7 @@ struct DayScreen: View {
 
     private var todoSection: some View {
         Section {
-            if store.sorted.isEmpty {
+            if todoStore.pending.isEmpty {
                 Text("还没有待办，点右上角 + 添加")
                     .font(.system(size: 13))
                     .foregroundStyle(theme.inkGray)
@@ -169,65 +169,43 @@ struct DayScreen: View {
                     .padding(.vertical, 8)
                     .listRowBackground(theme.card)
             } else {
-                ForEach(store.sorted) { todo in
-                    todoRow(todo)
+                ForEach(Array(todoStore.pending.prefix(5))) { todo in
+                    TodoRowView(todo: todo) { todoStore.toggle(todo.id) }
+                        .listRowBackground(theme.card)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                todoStore.remove(ids: [todo.id])
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                        }
                 }
             }
+
+            NavigationLink {
+                TodoListView()
+                    .environmentObject(theme)
+                    .environmentObject(todoStore)
+            } label: {
+                HStack {
+                    Text(todoStore.items.isEmpty ? "查看全部待办" : "查看全部待办（\(todoStore.items.count)）")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(theme.brand)
+                    Spacer()
+                }
+            }
+            .listRowBackground(theme.card)
         } header: {
             HStack {
                 Text("待办")
-                if store.pendingCount > 0 {
-                    Text("\(store.pendingCount)")
+                if todoStore.pendingCount > 0 {
+                    Text("\(todoStore.pendingCount)")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(theme.brand, in: Capsule())
                 }
-            }
-        }
-    }
-
-    private func todoRow(_ todo: CampusTodo) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                store.toggle(todo.id)
-            } label: {
-                Image(systemName: todo.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18))
-                    .foregroundStyle(todo.done ? theme.brand : theme.inkGray.opacity(0.6))
-            }
-            .buttonStyle(.plain)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(todo.title)
-                    .font(.system(size: 14))
-                    .foregroundStyle(todo.done ? theme.inkGray : theme.inkDark)
-                    .strikethrough(todo.done, color: theme.inkGray)
-
-                HStack(spacing: 6) {
-                    Label(todo.category.rawValue, systemImage: todo.category.symbol)
-                    if let date = todo.deadlineDate {
-                        Text(Self.deadlineFormatter.string(from: date))
-                    }
-                    if !todo.location.isEmpty {
-                        Text(todo.location)
-                    }
-                }
-                .font(.system(size: 10.5))
-                .foregroundStyle(theme.inkGray)
-                .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
-        .listRowBackground(theme.card)
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                store.remove(ids: [todo.id])
-            } label: {
-                Label("删除", systemImage: "trash")
             }
         }
     }
@@ -268,91 +246,5 @@ struct DayScreen: View {
         f.dateFormat = "M月d日 EEEE"
         return f
     }()
-
-    private static let deadlineFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_Hans_CN")
-        f.dateFormat = "M月d日 HH:mm"
-        return f
-    }()
 }
 
-// MARK: - 添加待办
-
-private struct AddTodoSheet: View {
-
-    let onSave: (CampusTodo) -> Void
-
-    @EnvironmentObject private var theme: ThemeManager
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var title = ""
-    @State private var category: TodoCategory = .todo
-    @State private var location = ""
-    @State private var hasDeadline = false
-    @State private var deadline = Date()
-
-    private var canSave: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("要做什么", text: $title)
-                }
-
-                Section {
-                    Picker("分类", selection: $category) {
-                        ForEach(TodoCategory.allCases) { c in
-                            Label(c.rawValue, systemImage: c.symbol).tag(c)
-                        }
-                    }
-                    TextField("地点（选填）", text: $location)
-                }
-
-                Section {
-                    Toggle("设置截止时间", isOn: $hasDeadline)
-                    if hasDeadline {
-                        DatePicker("截止", selection: $deadline)
-                            .datePickerStyle(.compact)
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(theme.backgroundGradient.ignoresSafeArea())
-            .navigationTitle("新建待办")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("保存") {
-                        onSave(makeTodo())
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(!canSave)
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func makeTodo() -> CampusTodo {
-        CampusTodo(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            detail: "",
-            category: category,
-            location: location.trimmingCharacters(in: .whitespacesAndNewlines),
-            deadlineMillis: hasDeadline
-                ? Int64(deadline.timeIntervalSince1970 * 1000)
-                : nil,
-            done: false,
-            createdAt: Int64(Date().timeIntervalSince1970 * 1000)
-        )
-    }
-}
