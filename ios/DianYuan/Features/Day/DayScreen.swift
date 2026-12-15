@@ -9,7 +9,7 @@ struct DayScreen: View {
     @EnvironmentObject private var theme: ThemeManager
     @EnvironmentObject private var todoStore: TodoStore
 
-    @AppStorage("dianyuan.day.newLayout") private var dayNewLayout = true
+    @SwiftUI.AppStorage("dianyuan.day.newLayout") private var dayNewLayout = true
     @State private var showAdd = false
 
     private let periodTimes = defaultPeriodTimes()

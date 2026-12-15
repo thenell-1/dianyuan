@@ -10,7 +10,7 @@ struct ProfileScreen: View {
     @EnvironmentObject private var scheduleStore: ScheduleStore
     @EnvironmentObject private var transcriptStore: TranscriptStore
 
-    @AppStorage("dianyuan.day.newLayout") private var dayNewLayout = true
+    @SwiftUI.AppStorage("dianyuan.day.newLayout") private var dayNewLayout = true
     @State private var showSync = false
     @State private var showLogoutConfirm = false
 
