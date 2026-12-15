@@ -29,9 +29,23 @@ jobs:
 
       - name: Restore debug keystore
         if: env.HAS_KEYSTORE == 'true'
+        env:
+          # 用环境变量传入，避免密钥中的特殊字符被 shell 解析
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
-          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+          # 先剔除非 Base64 字符（换行、空格、引号、BOM、复制带入的提示符等），再解码
+          printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=' | base64 -d > ~/.android/debug.keystore
+          SIZE=$(stat -c%s ~/.android/debug.keystore)
+          echo "keystore size: ${SIZE} bytes"
+          if [ "$SIZE" -lt 1000 ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 解码后内容异常（仅 ${SIZE} 字节），请重新粘贴完整密钥"
+            exit 1
+          fi
+          # 校验密钥格式与口令是否可用（本机调试密钥口令固定为 android）
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
+          echo "keystore certificate:"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA256|Owner' || true
 
       # 缺少密钥时产物会由 GitHub 随机密钥签名，无法覆盖旧版本，因此直接失败而不是发布
       - name: Require signing keystore
