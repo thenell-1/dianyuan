@@ -5,6 +5,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.ClipboardManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -811,6 +812,8 @@ private fun TodoSheet(
     bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // 系统返回键关闭当前二级页面（详情 / 列表 / 编辑）
+    BackHandler(onBack = dismiss)
     // 独立二级页面：全屏覆盖，自然遮住底部导航栏
     Surface(Modifier.fillMaxSize(), color = CardWhite) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {

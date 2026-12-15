@@ -46,7 +46,27 @@ internal class AppUpdateRepository(private val context: Context) {
         .callTimeout(Duration.ofSeconds(15))
         .build()
 
+    /** 清单拉取专用：单地址 8 秒超时，多镜像顺序回退时不至于等待过久 */
+    private val manifestClient = client.newBuilder()
+        .callTimeout(Duration.ofSeconds(8))
+        .build()
+
+    /** 下载 APK 专用：整体超时放宽到 10 分钟，避免 15 秒总超时把慢网下载直接掐断 */
+    private val downloadClient = client.newBuilder()
+        .callTimeout(Duration.ofMinutes(10))
+        .build()
+
+    /**
+     * 清单镜像按实测可达性排序：jsDelivr 多节点 + 国内 CDN + gh-proxy 兜底，
+     * 直连 cdn.jsdelivr.net / raw.githubusercontent.com 放在最后（部分网络会连接重置或被解析到 127.0.0.1）。
+     */
     private val manifests = listOf(
+        "https://fastly.jsdelivr.net/gh/thenell-1/dianyuan@main/update.json",
+        "https://gcore.jsdelivr.net/gh/thenell-1/dianyuan@main/update.json",
+        "https://testingcf.jsdelivr.net/gh/thenell-1/dianyuan@main/update.json",
+        "https://cdn.jsdmirror.com/gh/thenell-1/dianyuan@main/update.json",
+        "https://jsd.onmicrosoft.cn/gh/thenell-1/dianyuan@main/update.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/thenell-1/dianyuan/main/update.json",
         "https://cdn.jsdelivr.net/gh/thenell-1/dianyuan@main/update.json",
         "https://raw.githubusercontent.com/thenell-1/dianyuan/main/update.json",
     )
@@ -59,11 +79,14 @@ internal class AppUpdateRepository(private val context: Context) {
     }
 
     private fun fetchManifest(url: String): AppUpdateInfo {
+        // 附加时间戳绕过 CDN（jsDelivr @main 有约 12 小时缓存），避免发布新版本后长时间拉到旧清单
+        val freshUrl = url + (if (url.contains('?')) "&" else "?") + "t=${System.currentTimeMillis()}"
         val request = Request.Builder()
-            .url(url)
+            .url(freshUrl)
             .header("Cache-Control", "no-cache")
+            .header("User-Agent", "DianYuan-Android")
             .build()
-        client.newCall(request).execute().use { resp ->
+        manifestClient.newCall(request).execute().use { resp ->
             check(resp.isSuccessful) { "HTTP ${resp.code}" }
             val body = resp.body?.string().orEmpty()
             check(body.isNotBlank()) { "empty manifest" }
@@ -76,33 +99,52 @@ internal class AppUpdateRepository(private val context: Context) {
         info: AppUpdateInfo,
         onProgress: (Float) -> Unit,
     ): File? = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder().url(info.apkUrl).build()
-            client.newCall(request).execute().use { resp ->
-                check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                val body = resp.body ?: error("empty body")
-                val total = body.contentLength()
-                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-                // 每次下载前清理旧包，避免占用空间
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val name = "dianyuan-${info.versionName.ifBlank { info.versionCode.toString() }}.apk"
+        val out = File(dir, name)
+        // 候选下载地址：优先清单里的直链，GitHub 直连失败时走 gh-proxy 代理（设备实测直连超时）
+        val urls = buildList {
+            if (info.apkUrl.isNotBlank()) add(info.apkUrl)
+            if (info.apkUrl.contains("github.com")) add("https://gh-proxy.com/${info.apkUrl}")
+        }
+        urls.firstNotNullOfOrNull { url ->
+            runCatching {
+                // 每次尝试前清理旧包与上次残余，避免占用空间
                 dir.listFiles()?.forEach { it.delete() }
-                val name = "dianyuan-${info.versionName.ifBlank { info.versionCode.toString() }}.apk"
-                val out = File(dir, name)
-                body.byteStream().use { input ->
-                    out.outputStream().use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        var written = 0L
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            output.write(buf, 0, read)
-                            written += read
-                            if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
-                        }
+                onProgress(0f)
+                downloadFrom(url, out, onProgress)
+                out
+            }.onFailure { runCatching { out.delete() } }.getOrNull()
+        }
+    }
+
+    private fun downloadFrom(url: String, out: File, onProgress: (Float) -> Unit) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "DianYuan-Android")
+            .build()
+        downloadClient.newCall(request).execute().use { resp ->
+            check(resp.isSuccessful) { "HTTP ${resp.code}" }
+            val body = resp.body ?: error("empty body")
+            val total = body.contentLength()
+            body.byteStream().use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var written = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        written += read
+                        if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                    // 下载不完整时不返回文件，避免把半截 APK 交给安装器
+                    if (total > 0 && written != total) {
+                        error("incomplete download $written/$total")
                     }
                 }
-                out
             }
-        }.getOrNull()
+        }
     }
 
     /** 调起系统安装器安装缓存中的 APK。 */
@@ -114,7 +156,8 @@ internal class AppUpdateRepository(private val context: Context) {
         )
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Application Context 启动 Activity 必须带 NEW_TASK，否则会抛异常导致安装调不起来
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
     }

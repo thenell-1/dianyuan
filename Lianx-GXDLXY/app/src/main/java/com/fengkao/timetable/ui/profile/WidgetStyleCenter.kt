@@ -1,9 +1,6 @@
 package com.fengkao.timetable.ui.profile
 
-import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.net.Uri
-import android.provider.Settings
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -30,6 +27,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengkao.timetable.data.CampusZone
 import com.fengkao.timetable.data.TermCalculator
@@ -66,9 +66,48 @@ internal fun WidgetStyleCenter(model: MainViewModel) {
         )
     }
     val dark = style.dark(context)
+    var retryAfterPermission by remember { mutableStateOf(false) }
     LaunchedEffect(style) {
         delay(120)
         style.save(context)
+    }
+
+    fun attemptPin(): Boolean {
+        style.save(context)
+        val chosen = WidgetStyle.entries[pager.currentPage]
+        val preview = runCatching {
+            GlassWidgetRenderer.render(chosen, context, snapshot, dark, 0, if (chosen.rows == 4) 264 else 148, style.opacity)
+        }.getOrNull()
+        return WidgetPinning.request(context, chosen, preview)
+    }
+
+    fun requestPinWithPermission() {
+        if (attemptPin()) {
+            retryAfterPermission = false
+            Toast.makeText(context, "请在桌面确认添加", Toast.LENGTH_LONG).show()
+            return
+        }
+        retryAfterPermission = true
+        Toast.makeText(context, "请在系统权限页开启「桌面快捷方式」，返回后会自动继续添加", Toast.LENGTH_LONG).show()
+        if (!WidgetPinning.openShortcutPermission(context)) help = true
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestAttempt = rememberUpdatedState { attemptPin() }
+    val latestRetryFail = rememberUpdatedState { help = true }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && retryAfterPermission) {
+                retryAfterPermission = false
+                if (latestAttempt.value()) {
+                    Toast.makeText(context, "请在桌面确认添加", Toast.LENGTH_LONG).show()
+                } else {
+                    latestRetryFail.value()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     if (LocalPageActive.current && state.bootstrapped && !state.settings.widgetsTipSeen) {
@@ -152,20 +191,16 @@ internal fun WidgetStyleCenter(model: MainViewModel) {
     }
 
     Button(
-        onClick = {
-            style.save(context)
-            val chosen = WidgetStyle.entries[pager.currentPage]
-            val preview = runCatching {
-                GlassWidgetRenderer.render(chosen, context, snapshot, dark, 0, if (chosen.rows == 4) 264 else 148, style.opacity)
-            }.getOrNull()
-            if (WidgetPinning.request(context, chosen, preview)) {
-                Toast.makeText(context, "请在桌面确认添加（国产机首次请开启「桌面快捷方式」权限）", Toast.LENGTH_LONG).show()
-            } else help = true
-        },
+        onClick = { requestPinWithPermission() },
         modifier = Modifier.fillMaxWidth(),
     ) { Text("一键添加到桌面") }
 
-    TextButton(onClick = { help = true }, modifier = Modifier.fillMaxWidth()) { Text("添加遇到问题？点此开启桌面快捷方式权限") }
+    TextButton(
+        onClick = {
+            if (!WidgetPinning.openShortcutPermission(context)) help = true
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("打开系统权限页开启「桌面快捷方式」") }
 
     if (help) AlertDialog(
         onDismissRequest = { help = false },
@@ -173,8 +208,8 @@ internal fun WidgetStyleCenter(model: MainViewModel) {
         text = { Text("在系统应用权限中为电院开启「桌面快捷方式」（如有）。也可长按手机桌面空白处 → 添加小组件 → 安卓小组件，找到电院并拖到桌面。") },
         confirmButton = {
             TextButton(onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-            }) { Text("打开应用权限") }
+                if (!WidgetPinning.openShortcutPermission(context)) help = false
+            }) { Text("打开权限页") }
         },
         dismissButton = { TextButton(onClick = { help = false }) { Text("知道了") } },
     )

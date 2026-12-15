@@ -6,21 +6,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.fengkao.timetable.data.sync.ScheduleSyncScheduler
+import com.fengkao.timetable.ui.LaunchSplashOverlay
+import com.fengkao.timetable.ui.LaunchSplashState
 import com.fengkao.timetable.ui.MainScaffold
 import com.fengkao.timetable.ui.MainViewModel
-import com.fengkao.timetable.ui.theme.BrandGreen
-import com.fengkao.timetable.ui.theme.SageBg
+import com.fengkao.timetable.ui.StaticSplashScreen
 import com.fengkao.timetable.ui.theme.TimetableTheme
 import com.fengkao.timetable.widget.WidgetClicks
 import com.fengkao.timetable.widget.WidgetUpdater
@@ -83,17 +85,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showSplash by remember {
+        mutableStateOf(!LaunchSplashState.hasPlayed && LaunchSplashState.enabled(context))
+    }
 
     Box(Modifier.fillMaxSize()) {
         if (!state.bootstrapped) {
-            Box(
-                Modifier.fillMaxSize().background(SageBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = BrandGreen)
-            }
+            StaticSplashScreen()
         } else {
             MainScaffold(viewModel)
+        }
+        if (showSplash) {
+            LaunchSplashOverlay(
+                readyToExit = state.bootstrapped,
+                onFinished = {
+                    LaunchSplashState.hasPlayed = true
+                    showSplash = false
+                },
+            )
         }
     }
 }

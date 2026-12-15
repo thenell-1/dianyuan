@@ -1,18 +1,40 @@
 package com.fengkao.timetable.ui.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.fengkao.timetable.ui.theme.InkDark
-import com.fengkao.timetable.ui.theme.BrandGreen
-import com.fengkao.timetable.ui.theme.InkGray
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.CardWhite
+import com.fengkao.timetable.ui.theme.InkDark
+import com.fengkao.timetable.ui.theme.InkGray
+import com.fengkao.timetable.ui.theme.SageBg
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.*
@@ -59,6 +81,8 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
         )
     }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
+    var feedback by rememberSaveable { mutableStateOf(false) }
+    if (feedback) FeedbackDialog { feedback = false }
     fun go(page: ProfilePage) { stack = pushProfilePage(stack, page) }
     fun back() { stack = popProfilePage(stack) }
     val settings = state.settings
@@ -99,6 +123,14 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                         value = com.fengkao.timetable.ui.theme.skinOf(settings.skinId).name,
                                         divider = true,
                                     ) { editor = "theme" }
+                                    SettingsSwitchItem(
+                                        "开屏动画",
+                                        Icons.Outlined.PlayCircle,
+                                        "启动时播放浅色过渡，关闭可更快进入",
+                                        settings.splashEnabled,
+                                        viewModel::setSplashEnabled,
+                                        divider = true,
+                                    )
                                     SettingsItem("桌面小组件", Icons.Outlined.Widgets, "预览并添加到桌面") { go(ProfilePage.WIDGETS) }
                                 }
                                 SettingsSection("教务与课表") {
@@ -113,6 +145,12 @@ internal fun ProfileScreen(viewModel: MainViewModel, onImport: () -> Unit,
                                     SettingsItem("提醒与权限", Icons.Outlined.Notifications, "通知、精确闹钟、电池优化") { go(ProfilePage.PERMISSIONS) }
                                 }
                                 SettingsSection("关于与支持") {
+                                    SettingsItem(
+                                        "意见反馈",
+                                        Icons.Outlined.Feedback,
+                                        "GitHub · 邮箱 · QQ 群",
+                                        divider = true,
+                                    ) { feedback = true }
                                     SettingsItem(
                                         "检查更新",
                                         Icons.Outlined.Refresh,
@@ -259,3 +297,94 @@ private fun lastSyncText(at: Long): String =
     else java.time.Instant.ofEpochMilli(at)
         .atZone(com.fengkao.timetable.data.CampusZone)
         .format(java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm"))
+
+private const val FEEDBACK_GITHUB = "https://github.com/thenell-1/dianyuan/issues"
+private const val FEEDBACK_EMAIL = "1852752590@qq.com"
+private const val FEEDBACK_QQ_GROUP = "1124744611"
+
+/** 意见反馈弹窗：GitHub Issues / 邮箱 / QQ 群三种联系方式（不含赞助）。 */
+@Composable
+private fun FeedbackDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    fun copy(label: String, text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        toast("已复制$label：$text")
+    }
+    fun open(url: String) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { toast("无法打开链接，请手动访问：$url") }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = CardWhite) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("意见反馈", color = InkDark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("问题反馈", color = InkGray, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "如果您在使用过程中遇到任何问题或有改进建议，欢迎通过以下方式联系我。",
+                    color = InkGray,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+                FeedbackOption(
+                    Icons.Outlined.BugReport,
+                    "在 GitHub 上提交问题",
+                    "github.com/thenell-1/dianyuan/issues",
+                ) { open(FEEDBACK_GITHUB) }
+                FeedbackOption(
+                    Icons.Outlined.Email,
+                    "邮件反馈",
+                    FEEDBACK_EMAIL,
+                ) {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$FEEDBACK_EMAIL"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { copy("邮箱", FEEDBACK_EMAIL) }
+                }
+                FeedbackOption(
+                    Icons.Outlined.Groups,
+                    "QQ 群交流",
+                    "群号 $FEEDBACK_QQ_GROUP（点击复制）",
+                ) { copy("QQ 群号", FEEDBACK_QQ_GROUP) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackOption(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SageBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = BrandGreen, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = InkDark, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = InkGray, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            null,
+            tint = InkGray,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}

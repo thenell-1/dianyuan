@@ -323,7 +323,7 @@ fun MainScaffold(viewModel: MainViewModel, startupReady: Boolean = true) {
 
         // 主界面防误触：2 秒内连续两次返回才退出应用
         var lastBackAt by remember { mutableStateOf(0L) }
-        BackHandler(enabled = toolRoute == null && !showStats && !profileNested && !arrangeActive) {
+        BackHandler(enabled = toolRoute == null && !showStats && !profileNested && !arrangeActive && !dayOverlay && !courseOverlay) {
             val now = System.currentTimeMillis()
             if (now - lastBackAt in 1L..2000L) {
                 (context as? Activity)?.finish()

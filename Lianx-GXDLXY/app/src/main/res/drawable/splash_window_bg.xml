@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原生启动窗口背景：与 Compose 开屏一致的浅色渐变，不含静态文字，品牌文字统一由 Compose 用设备字体绘制 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="#E3F2EC"
+                android:startColor="#F7FCFA"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

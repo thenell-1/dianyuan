@@ -25,4 +25,36 @@ internal object WidgetPinning {
     } catch (_: RuntimeException) {
         false
     }
+
+    /** 打开系统「桌面快捷方式」权限页：vivo/iQOO 优先走权限管理详情，其余回退到应用详情页 */
+    fun openShortcutPermission(context: Context): Boolean {
+        val candidates = listOf(
+            Intent().apply {
+                setClassName(
+                    "com.vivo.permissionmanager",
+                    "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity",
+                )
+                action = "secure.intent.action.softPermissionDetail"
+                putExtra("packagename", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent().apply {
+                setClassName(
+                    "com.iqoo.secure",
+                    "com.iqoo.secure.safeguard.SoftPermissionDetailActivity",
+                )
+                action = "secure.intent.action.softPermissionDetail"
+                putExtra("packagename", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        for (intent in candidates) {
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        }
+        return false
+    }
 }

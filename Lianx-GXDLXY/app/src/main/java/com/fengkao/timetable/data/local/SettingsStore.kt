@@ -57,6 +57,8 @@ data class AppSettings(
     val showWeekend: Boolean = false,
     /** 日程页是否使用新版 dashboard 布局（默认开启；关闭恢复经典列表布局） */
     val dayNewLayout: Boolean = true,
+    /** 启动时是否显示浅色开屏过渡动画 */
+    val splashEnabled: Boolean = true,
     /** 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据） */
     val hiddenCourses: Set<String> = emptySet(),
     /** 工具箱自定义排序（CampusTool.name 列表；空表示默认顺序） */
@@ -165,6 +167,7 @@ class SettingsStore(private val context: Context) {
         val termWeeks = intPreferencesKey("term_weeks")
         val showWeekend = booleanPreferencesKey("show_weekend")
         val dayNewLayout = booleanPreferencesKey("day_new_layout")
+        val splashEnabled = booleanPreferencesKey("splash_enabled")
         val hiddenCourses = stringPreferencesKey("hidden_courses_json")
         val toolOrder = stringPreferencesKey("tool_order_json")
         val nameOverrides = stringPreferencesKey("name_overrides_json")
@@ -207,6 +210,7 @@ class SettingsStore(private val context: Context) {
             termWeeks = (p[Keys.termWeeks] ?: 16).coerceIn(4, 30),
             showWeekend = p[Keys.showWeekend] ?: false,
             dayNewLayout = p[Keys.dayNewLayout] ?: true,
+            splashEnabled = p[Keys.splashEnabled] ?: true,
             hiddenCourses = p[Keys.hiddenCourses]
                 ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
                 ?.toSet()
@@ -373,6 +377,12 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDayNewLayout(value: Boolean) = context.dataStore.edit {
         it[Keys.dayNewLayout] = value
+    }
+
+    suspend fun setSplashEnabled(value: Boolean) {
+        // 同步写入 SharedPreferences 镜像，供冷启动在 DataStore 加载前即时判断
+        com.fengkao.timetable.ui.LaunchSplashState.setEnabled(context, value)
+        context.dataStore.edit { it[Keys.splashEnabled] = value }
     }
 
     suspend fun setHiddenCourses(hidden: Set<String>) = context.dataStore.edit {

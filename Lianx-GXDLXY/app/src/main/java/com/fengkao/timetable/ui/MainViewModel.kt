@@ -665,6 +665,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 是否显示开屏过渡动画 */
+    fun setSplashEnabled(value: Boolean) {
+        viewModelScope.launch {
+            container.settings.setSplashEnabled(value)
+            reloadSettings()
+        }
+    }
+
     /** 工具箱自定义排序（CampusTool.name 列表） */
     fun setToolOrder(order: List<String>) {
         viewModelScope.launch {

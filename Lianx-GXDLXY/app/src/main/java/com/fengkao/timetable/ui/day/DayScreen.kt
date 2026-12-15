@@ -145,8 +145,15 @@ internal fun DayScreen(
         onListOverlayChange(sheet != null)
     }
 
+    // 关闭当前二级页面并回到来源页；清空 returnTo，避免返回列表后再次返回仍停留在列表
+    fun leaveSheet() {
+        val target = returnTo
+        returnTo = null
+        sheet = target
+    }
+
     // 二级页面拦截系统返回键，避免直接退出应用
-    androidx.activity.compose.BackHandler(enabled = sheet != null) { sheet = null }
+    androidx.activity.compose.BackHandler(enabled = sheet != null) { leaveSheet() }
 
 
 
@@ -425,28 +432,30 @@ internal fun DayScreen(
         DaySheetRoute.Detail -> {
             val target = selectedTodoId?.let { id -> state.campusTodos.firstOrNull { it.id == id } }
             if (target == null) {
-                sheet = returnTo
+                leaveSheet()
             } else {
                 CampusTodoDetailSheet(
                     todo = target,
                     nowMillis = System.currentTimeMillis(),
-                    onDismiss = { sheet = returnTo },
+                    onDismiss = { leaveSheet() },
                     onEdit = { sheet = DaySheetRoute.Edit },
                     onToggleDone = {
                         model.setCampusTodoDone(target.id, !target.done)
-                        sheet = returnTo
+                        leaveSheet()
                     },
                     onDelete = {
                         model.deleteCampusTodo(target.id)
-                        sheet = returnTo
+                        leaveSheet()
                     },
                     onViewInTimetable = if (target.category == TodoCategory.EXAM && target.deadlineDate != null) ({
                         val targetWeek = TermCalculator.weekOf(termStart, target.deadlineDate!!)
                         model.selectWeek(targetWeek)
                         model.setTab(DongdianTab.Courses.ordinal)
+                        returnTo = null
                         sheet = null
                     }) else null,
                     onFocus = if (target.category != TodoCategory.EXAM && !target.done) ({
+                        returnTo = null
                         sheet = null
                         onFocus(target.title)
                     }) else null,
@@ -473,10 +482,12 @@ internal fun DayScreen(
                         }).distinctBy { it.name }
                 },
                 periodTimes = state.settings.periodTimes(),
-                onDismiss = { sheet = returnTo },
+                onDismiss = { leaveSheet() },
                 onSave = { todo ->
                     model.saveCampusTodo(todo)
-                    sheet = returnTo.takeIf { it == DaySheetRoute.TaskList || it == DaySheetRoute.ExamList }
+                    val target = returnTo.takeIf { it == DaySheetRoute.TaskList || it == DaySheetRoute.ExamList }
+                    returnTo = null
+                    sheet = target
                 },
             )
         }
@@ -484,7 +495,7 @@ internal fun DayScreen(
         DaySheetRoute.TaskList, DaySheetRoute.ExamList -> TodoLibrarySheet(
             examsOnly = route == DaySheetRoute.ExamList,
             todos = state.campusTodos,
-            onDismiss = { sheet = null },
+            onDismiss = { returnTo = null; sheet = null },
             onAdd = {
                 selectedTodoId = null
                 returnTo = route
@@ -503,6 +514,7 @@ internal fun DayScreen(
             onToggle = { model.setCampusTodoDone(it.id, !it.done) },
             onDelete = { model.deleteCampusTodo(it.id) },
             onFocus = { title ->
+                returnTo = null
                 sheet = null
                 onFocus(title)
             },
