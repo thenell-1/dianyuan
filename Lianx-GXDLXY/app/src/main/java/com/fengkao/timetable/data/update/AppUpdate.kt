@@ -7,13 +7,24 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.io.IOException
 import java.time.Duration
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 更新清单结构，对应仓库根目录 update.json。
@@ -73,12 +84,36 @@ internal class AppUpdateRepository(private val context: Context) {
 
     /** 拉取最新版本清单；全部地址失败时返回 null。 */
     suspend fun checkLatest(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        manifests.firstNotNullOfOrNull { url ->
-            runCatching { fetchManifest(url) }.getOrNull()
+        // 各镜像 CDN 的缓存刷新时间不一致，可能有的节点还停留在旧清单；
+        // 因此并行拉取所有镜像，取 versionCode 最大的一份，避免被过期缓存挡住新版本。
+        coroutineScope {
+            val results = Channel<AppUpdateInfo?>(manifests.size)
+            val jobs = manifests.map { url ->
+                launch {
+                    results.trySend(runCatching { fetchManifest(url) }.getOrNull())
+                }
+            }
+            try {
+                var best: AppUpdateInfo? = null
+                var received = 0
+                while (received < manifests.size) {
+                    // 尚无任何结果时最多等 8 秒（单地址超时）；拿到第一份后只再等 1.5 秒收齐其余镜像，
+                    // 不被慢镜像拖住手动检查的等待时间
+                    val waitMs = if (best == null) 8_000L else 1_500L
+                    val info = withTimeoutOrNull(waitMs) { results.receive() } ?: break
+                    received++
+                    if (info != null && info.versionCode > (best?.versionCode ?: -1)) best = info
+                }
+                best
+            } finally {
+                jobs.forEach { it.cancel() }
+                results.close()
+            }
         }
     }
 
-    private fun fetchManifest(url: String): AppUpdateInfo {
+    /** 异步拉取单份清单；协程取消时会一并取消 OkHttp 请求，避免被慢镜像拖住。 */
+    private suspend fun fetchManifest(url: String): AppUpdateInfo = suspendCancellableCoroutine { cont ->
         // 附加时间戳绕过 CDN（jsDelivr @main 有约 12 小时缓存），避免发布新版本后长时间拉到旧清单
         val freshUrl = url + (if (url.contains('?')) "&" else "?") + "t=${System.currentTimeMillis()}"
         val request = Request.Builder()
@@ -86,12 +121,26 @@ internal class AppUpdateRepository(private val context: Context) {
             .header("Cache-Control", "no-cache")
             .header("User-Agent", "DianYuan-Android")
             .build()
-        manifestClient.newCall(request).execute().use { resp ->
-            check(resp.isSuccessful) { "HTTP ${resp.code}" }
-            val body = resp.body?.string().orEmpty()
-            check(body.isNotBlank()) { "empty manifest" }
-            return json.decodeFromString<AppUpdateInfo>(body)
-        }
+        val call = manifestClient.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching {
+                    response.use { resp ->
+                        check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                        val body = resp.body?.string().orEmpty()
+                        check(body.isNotBlank()) { "empty manifest" }
+                        json.decodeFromString<AppUpdateInfo>(body)
+                    }
+                }
+                if (!cont.isActive) return
+                result.onSuccess { cont.resume(it) }.onFailure { cont.resumeWithException(it) }
+            }
+        })
     }
 
     /** 下载 APK 到 cache/updates/，返回本地文件；失败返回 null。 */
