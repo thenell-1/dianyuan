@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>日程 · 树状结构原型</title>
+<style>
+  :root {
+    --brand: #2E8B6A;
+    --brand-soft: #E4F2EC;
+    --ink: #1F2A26;
+    --ink-mid: #3D4B46;
+    --ink-gray: #6B7A74;
+    --line: #E1E9E5;
+    --card: #FFFFFF;
+    --bg: #F3F7F5;
+    --exam: #E11D48;
+    --exam-soft: #FDE8ED;
+    --todo: #2F6BD8;
+    --todo-soft: #E6EEFD;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(160deg, #EAF3EF 0%, #F6F9F7 60%, #EEF2F0 100%);
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 32px;
+    padding: 28px 16px 40px;
+  }
+
+  /* ---------- 手机外框 ---------- */
+  .phone {
+    width: 390px;
+    height: 844px;
+    background: var(--bg);
+    border-radius: 44px;
+    box-shadow: 0 24px 60px rgba(24, 48, 38, .18), 0 0 0 10px #1C2421, 0 0 0 12px #2C3633;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .statusbar {
+    height: 44px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 0 26px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+  .statusbar .icons { display: flex; gap: 5px; align-items: center; }
+  .statusbar .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: .7; }
+
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 16px 96px;
+    scrollbar-width: none;
+  }
+  .content::-webkit-scrollbar { display: none; }
+
+  /* ---------- 顶部 ---------- */
+  .header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 6px 4px 2px;
+  }
+  .header h1 { font-size: 30px; font-weight: 800; letter-spacing: .5px; }
+  .header .date { font-size: 13px; color: var(--ink-gray); margin-top: 3px; }
+  .add-btn {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--brand); color: #fff; border: none;
+    font-size: 24px; line-height: 1; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(46, 139, 106, .32);
+    display: grid; place-items: center;
+    transition: transform .15s ease;
+  }
+  .add-btn:active { transform: scale(.92); }
+
+  /* ---------- 概览条 ---------- */
+  .overview {
+    margin-top: 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 4px 14px rgba(31, 42, 38, .04);
+  }
+  .overview .stats { display: flex; gap: 14px; flex: 1; }
+  .stat { display: flex; align-items: baseline; gap: 4px; font-size: 12px; color: var(--ink-gray); }
+  .stat b { font-size: 19px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .stat.course b { color: var(--brand); }
+  .stat.exam b { color: var(--exam); }
+  .next-pill {
+    font-size: 11.5px; font-weight: 700; color: var(--brand);
+    background: var(--brand-soft);
+    padding: 5px 9px; border-radius: 999px; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- 树 ---------- */
+  .tree { margin-top: 14px; }
+
+  .tree-root-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11.5px; font-weight: 700; color: var(--ink-gray);
+    letter-spacing: 1px;
+    padding: 0 4px 6px;
+  }
+  .tree-root-label::after {
+    content: ""; flex: 1; height: 1px; background: var(--line);
+  }
+
+  .node { position: relative; }
+
+  /* 一级：日期节点 */
+  .date-node {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: 10px;
+    overflow: hidden;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .date-node.today { border-color: rgba(46, 139, 106, .35); box-shadow: 0 6px 20px rgba(46, 139, 106, .10); }
+
+  .node-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .node-head:active { background: rgba(31, 42, 38, .03); }
+
+  .chev {
+    width: 18px; height: 18px; flex-shrink: 0;
+    display: grid; place-items: center;
+    color: var(--ink-gray);
+    transition: transform .2s ease;
+  }
+  .node.open > .node-head .chev { transform: rotate(90deg); }
+
+  .date-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .date-sub { font-size: 11.5px; color: var(--ink-gray); margin-top: 2px; }
+  .today-tag {
+    font-size: 10px; font-weight: 700; color: #fff; background: var(--brand);
+    padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 1px;
+  }
+  .head-right {
+    margin-left: auto; display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--ink-gray); white-space: nowrap;
+  }
+  .mini-count {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 2px 7px; border-radius: 999px; font-weight: 600;
+  }
+  .mini-count.c { color: var(--brand); background: var(--brand-soft); }
+  .mini-count.t { color: var(--todo); background: var(--todo-soft); }
+  .mini-count.e { color: var(--exam); background: var(--exam-soft); }
+
+  /* 子节点容器：折叠动画 */
+  .children {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows .24s ease;
+  }
+  .node.open > .children { grid-template-rows: 1fr; }
+  .children-inner { overflow: hidden; }
+  .children-pad { padding: 0 12px 12px 12px; }
+
+  /* 二级：类型节点（课程 / 待办 / 备考） */
+  .group-node { position: relative; padding-left: 14px; }
+  .group-node::before {
+    content: ""; position: absolute; left: 4px; top: 0; bottom: 0;
+    width: 1.5px; background: var(--line);
+  }
+  .group-node:last-child::before { bottom: 18px; }
+  .group-head {
+    position: relative;
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 6px 8px 10px;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 10px;
+  }
+  .group-head:active { background: rgba(31, 42, 38, .03); }
+  .group-head::before {
+    content: ""; position: absolute; left: -10px; top: 50%;
+    width: 12px; height: 1.5px; background: var(--line);
+  }
+  .group-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .group-dot.c { background: var(--brand); }
+  .group-dot.t { background: var(--todo); }
+  .group-dot.e { background: var(--exam); }
+  .group-name { font-size: 13px; font-weight: 700; color: var(--ink-mid); }
+  .group-count { font-size: 11px; color: var(--ink-gray); font-weight: 600; }
+  .group-head .chev { margin-left: auto; width: 14px; height: 14px; }
+  .group-node.open > .group-head .chev { transform: rotate(90deg); }
+
+  /* 三级：具体条目（叶子） */
+  .leaf-list { position: relative; padding-left: 18px; }
+  .leaf-list::before {
+    content: ""; position: absolute; left: 9px; top: 4px; bottom: 14px;
+    width: 1.5px; background: var(--line);
+  }
+  .leaf {
+    position: relative;
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px;
+    margin: 2px 0;
+    border-radius: 12px;
+    background: #FAFCFB;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, transform .12s ease;
+  }
+  .leaf:hover { border-color: var(--line); background: #fff; }
+  .leaf:active { transform: scale(.985); }
+  .leaf::before {
+    content: ""; position: absolute; left: -9px; top: 50%;
+    width: 9px; height: 1.5px; background: var(--line);
+  }
+  .leaf .time {
+    width: 44px; flex-shrink: 0;
+    font-size: 12px; font-weight: 700; color: var(--ink-mid);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+  .leaf .time small { display: block; font-size: 10px; font-weight: 500; color: var(--ink-gray); }
+  .leaf .bar { width: 3px; align-self: stretch; border-radius: 3px; flex-shrink: 0; }
+  .leaf.course .bar { background: var(--brand); }
+  .leaf.todo .bar { background: var(--todo); }
+  .leaf.exam .bar { background: var(--exam); }
+  .leaf .info { flex: 1; min-width: 0; }
+  .leaf .title { font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leaf .sub { font-size: 11px; color: var(--ink-gray); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leaf .tag {
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; flex-shrink: 0;
+  }
+  .tag.live { color: #fff; background: var(--brand); }
+  .tag.done { color: var(--ink-gray); background: #EEF2F0; }
+  .tag.soon { color: var(--brand); background: var(--brand-soft); }
+  .tag.urgent { color: var(--exam); background: var(--exam-soft); }
+  .leaf .check {
+    width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #C9D6D0;
+    flex-shrink: 0; display: grid; place-items: center; color: transparent; font-size: 11px;
+  }
+  .leaf.todo.checked .check { background: var(--todo); border-color: var(--todo); color: #fff; }
+  .leaf.todo.checked .title { text-decoration: line-through; color: var(--ink-gray); }
+
+  .empty-line { font-size: 12px; color: var(--ink-gray); padding: 6px 10px 6px 22px; }
+
+  /* 底部说明 */
+  .foot-note {
+    margin-top: 14px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.6; color: var(--ink-gray);
+    background: rgba(255, 255, 255, .7);
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+  }
+
+  /* 底部悬浮栏（示意） */
+  .tabbar {
+    position: absolute; left: 20px; right: 20px; bottom: 14px;
+    height: 58px; border-radius: 30px;
+    background: rgba(255, 255, 255, .86);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 10px 28px rgba(24, 48, 38, .14);
+    display: flex; align-items: center;
+  }
+  .tab { flex: 1; text-align: center; font-size: 11px; font-weight: 600; color: #8A9892; }
+  .tab .ico { display: block; font-size: 16px; margin-bottom: 1px; }
+  .tab.active { color: var(--brand); }
+  .tab.active .ico-wrap {
+    display: inline-grid; place-items: center;
+    width: 46px; height: 32px; border-radius: 16px;
+    background: var(--brand-soft);
+  }
+
+  /* 条目点击后的轻提示 */
+  .toast {
+    position: absolute; left: 50%; bottom: 86px;
+    transform: translateX(-50%) translateY(8px);
+    background: rgba(31, 42, 38, .92); color: #fff;
+    font-size: 12px; padding: 8px 14px; border-radius: 999px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+    white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- 右侧说明面板（桌面） ---------- */
+  .notes {
+    width: 300px;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid rgba(255, 255, 255, .9);
+    border-radius: 20px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 12px 32px rgba(24, 48, 38, .08);
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: var(--ink-mid);
+    position: sticky;
+    top: 28px;
+  }
+  .notes h2 { font-size: 14px; font-weight: 800; color: var(--ink); margin-bottom: 8px; }
+  .notes h3 { font-size: 12.5px; font-weight: 700; color: var(--brand); margin: 12px 0 4px; }
+  .notes ul { padding-left: 16px; }
+  .notes li { margin-bottom: 3px; }
+  .notes code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 11.5px; background: #EEF3F0; padding: 1px 5px; border-radius: 5px; color: var(--ink);
+  }
+  .legend { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  @media (max-width: 820px) { .notes { display: none; } body { padding: 16px 8px 30px; } }
+</style>
+</head>
+<body>
+
+  <!-- ================= 手机原型 ================= -->
+  <div class="phone">
+    <div class="statusbar">
+      <span>14:05</span>
+      <span class="icons"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+    </div>
+
+    <div class="content">
+      <!-- 顶部：单一新增入口 -->
+      <div class="header">
+        <div>
+          <h1>日程</h1>
+          <div class="date">12月31日 星期三 · 第 16 周</div>
+        </div>
+        <button class="add-btn" onclick="toast('＋ 新建：待办 / 备考 / 导入 .ics')">＋</button>
+      </div>
+
+      <!-- 概览条：压成一行，不再占大卡 -->
+      <div class="overview">
+        <div class="stats">
+          <div class="stat course"><b>4</b>节课</div>
+          <div class="stat"><b>2</b>待办</div>
+          <div class="stat exam"><b>1</b>备考</div>
+        </div>
+        <div class="next-pill">下一节 14:30</div>
+      </div>
+
+      <!-- 树状结构 -->
+      <div class="tree">
+        <div class="tree-root-label">按日期展开 · 共 3 天有安排</div>
+
+        <!-- ===== 今天（默认展开） ===== -->
+        <div class="node date-node today open">
+          <div class="node-head" onclick="toggle(this)">
+            <span class="chev">›</span>
+            <div>
+              <div class="date-title">今天<span class="today-tag">今日</span></div>
+              <div class="date-sub">12月31日 周三 · 4 节课 · 2 待办 · 1 备考</div>
+            </div>
+            <div class="head-right">
+              <span class="mini-count c">课 4</span>
+              <span class="mini-count t">办 2</span>
+              <span class="mini-count e">考 1</span>
+            </div>
+          </div>
+          <div class="children">
+            <div class="children-inner"><div class="children-pad">
+
+              <!-- 二级：课程 -->
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot c"></span>
+                  <span class="group-name">课程</span>
+                  <span class="group-count">4</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf course" onclick="toast('高等数学 · 教A-302 · 王老师')">
+                        <div class="time">08:20<small>09:10</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">高等数学</div>
+                          <div class="sub">教A-302 · 王老师</div>
+                        </div>
+                        <span class="tag done">已结束</span>
+                      </div>
+                      <div class="leaf course" onclick="toast('大学英语 · 教B-105 · 李老师')">
+                        <div class="time">10:20<small>11:00</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">大学英语</div>
+                          <div class="sub">教B-105 · 李老师</div>
+                        </div>
+                        <span class="tag done">已结束</span>
+                      </div>
+                      <div class="leaf course" onclick="toast('电力系统分析 · 一教 302 · 张老师')">
+                        <div class="time">14:30<small>16:00</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">电力系统分析</div>
+                          <div class="sub">一教 302 · 张老师</div>
+                        </div>
+                        <span class="tag soon">25 分钟后</span>
+                      </div>
+                      <div class="leaf course" onclick="toast('体育 · 东操场 · 陈老师')">
+                        <div class="time">16:10<small>16:50</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">体育</div>
+                          <div class="sub">东操场 · 陈老师</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 二级：待办 -->
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot t"></span>
+                  <span class="group-name">待办</span>
+                  <span class="group-count">2</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf todo" onclick="this.classList.toggle('checked'); toast('切换完成状态')">
+                        <span class="check">✓</span>
+                        <div class="info">
+                          <div class="title">交实验报告</div>
+                          <div class="sub">今天 23:00 截止 · 实验楼 401</div>
+                        </div>
+                        <span class="tag urgent">今天</span>
+                      </div>
+                      <div class="leaf todo" onclick="this.classList.toggle('checked'); toast('切换完成状态')">
+                        <span class="check">✓</span>
+                        <div class="info">
+                          <div class="title">体测预约</div>
+                          <div class="sub">明天 18:00 截止</div>
+                        </div>
+                        <span class="tag soon">明天</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 二级：备考 -->
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot e"></span>
+                  <span class="group-name">备考</span>
+                  <span class="group-count">1</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf exam" onclick="toast('电力系统分析 期末 · 1月5日 09:00 · 一教 302')">
+                        <div class="time">09:00<small>11:00</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">电力系统分析 · 期末</div>
+                          <div class="sub">1月5日 · 一教 302 · 闭卷</div>
+                        </div>
+                        <span class="tag urgent">5 天后</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div></div>
+          </div>
+        </div>
+
+        <!-- ===== 明天（折叠） ===== -->
+        <div class="node date-node">
+          <div class="node-head" onclick="toggle(this)">
+            <span class="chev">›</span>
+            <div>
+              <div class="date-title">明天</div>
+              <div class="date-sub">1月1日 周四 · 1 节课 · 1 待办</div>
+            </div>
+            <div class="head-right">
+              <span class="mini-count c">课 1</span>
+              <span class="mini-count t">办 1</span>
+            </div>
+          </div>
+          <div class="children">
+            <div class="children-inner"><div class="children-pad">
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot c"></span>
+                  <span class="group-name">课程</span>
+                  <span class="group-count">1</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf course" onclick="toast('线性代数 · 明理楼 A-203')">
+                        <div class="time">08:30<small>10:00</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">线性代数</div>
+                          <div class="sub">明理楼 A-203 · 陈老师</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot t"></span>
+                  <span class="group-name">待办</span>
+                  <span class="group-count">1</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf todo" onclick="this.classList.toggle('checked')">
+                        <span class="check">✓</span>
+                        <div class="info">
+                          <div class="title">体测预约</div>
+                          <div class="sub">18:00 截止</div>
+                        </div>
+                        <span class="tag soon">明天</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </div>
+
+        <!-- ===== 更晚（折叠，只有备考） ===== -->
+        <div class="node date-node">
+          <div class="node-head" onclick="toggle(this)">
+            <span class="chev">›</span>
+            <div>
+              <div class="date-title">1月5日 周一</div>
+              <div class="date-sub">期末考试周 · 1 场考试</div>
+            </div>
+            <div class="head-right">
+              <span class="mini-count e">考 1</span>
+            </div>
+          </div>
+          <div class="children">
+            <div class="children-inner"><div class="children-pad">
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot e"></span>
+                  <span class="group-name">备考</span>
+                  <span class="group-count">1</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf exam" onclick="toast('电力系统分析 · 期末 · 一教 302')">
+                        <div class="time">09:00<small>11:00</small></div>
+                        <div class="bar"></div>
+                        <div class="info">
+                          <div class="title">电力系统分析 · 期末</div>
+                          <div class="sub">一教 302 · 闭卷</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </div>
+
+        <!-- ===== 无日期待办（折叠，兜底分组） ===== -->
+        <div class="node date-node">
+          <div class="node-head" onclick="toggle(this)">
+            <span class="chev">›</span>
+            <div>
+              <div class="date-title">未设时间</div>
+              <div class="date-sub">随时可做 · 1 条待办</div>
+            </div>
+            <div class="head-right">
+              <span class="mini-count t">办 1</span>
+            </div>
+          </div>
+          <div class="children">
+            <div class="children-inner"><div class="children-pad">
+              <div class="node group-node open">
+                <div class="group-head" onclick="toggle(this)">
+                  <span class="group-dot t"></span>
+                  <span class="group-name">待办</span>
+                  <span class="group-count">1</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="children">
+                  <div class="children-inner">
+                    <div class="leaf-list">
+                      <div class="leaf todo" onclick="this.classList.toggle('checked')">
+                        <span class="check">✓</span>
+                        <div class="info">
+                          <div class="title">整理课程笔记</div>
+                          <div class="sub">未设截止时间</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="foot-note">
+        课程以教务系统为准；考试与待办来自本机记录。点日期 / 类型节点可折叠展开，点具体条目查看详情。
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- 底部导航（示意） -->
+    <div class="tabbar">
+      <div class="tab"><span class="ico">▦</span>课程</div>
+      <div class="tab active"><span class="ico-wrap"><span class="ico">☰</span></span>日程</div>
+      <div class="tab"><span class="ico">▤</span>工具箱</div>
+      <div class="tab"><span class="ico">◉</span>我的</div>
+    </div>
+  </div>
+
+  <!-- ================= 说明面板 ================= -->
+  <aside class="notes">
+    <h2>日程 · 树状结构说明</h2>
+    <p>把原来「概览卡 + 今日课程 + 待办 + 备考」四块堆叠，改成可折叠的三层树，首屏就能看到全局。</p>
+
+    <h3>层级结构</h3>
+    <ul>
+      <li><b>根</b>：概览条（今日 N 节课 · 待办 N · 备考 N · 下一节时间）</li>
+      <li><b>第一层</b>：日期节点（今天 / 明天 / 具体日期 / 未设时间）</li>
+      <li><b>第二层</b>：类型节点（课程 / 待办 / 备考），带数量</li>
+      <li><b>第三层</b>：具体条目（叶子），点开看详情</li>
+    </ul>
+
+    <h3>交互</h3>
+    <ul>
+      <li>默认只展开「今天」，其余日期折叠，页面长度大幅缩短</li>
+      <li>点日期或类型节点整行折叠 / 展开，箭头旋转</li>
+      <li>待办叶子左侧圆圈可直接勾选完成</li>
+      <li>顶部只有一个 <code>＋</code> 入口（待办 / 备考 / 导入 .ics）</li>
+      <li>点叶子条目弹出底部详情抽屉（原型用轻提示示意）</li>
+    </ul>
+
+    <h3>颜色图例</h3>
+    <div class="legend">
+      <span><i style="background:#2E8B6A"></i>课程</span>
+      <span><i style="background:#2F6BD8"></i>待办</span>
+      <span><i style="background:#E11D48"></i>备考</span>
+    </div>
+
+    <h3>待确认</h3>
+    <ul>
+      <li>日期分组是否按「今天 / 明天 / 本周 / 更晚」合并，还是每个日期一行？</li>
+      <li>课程在树里是否需要显示时间轴（起止时间）还是只显示课名？</li>
+      <li>是否保留「在课表中查看全部」入口（放在课程组底部）？</li>
+    </ul>
+  </aside>
+
+<script>
+  function toggle(head) {
+    head.parentElement.classList.toggle('open');
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@
 > **变更方式**：定稿后如需调整，以增量修订（v1.1、v1.2…）追加至 §7 变更记录，不覆盖已有决策
 > **定位**：个人开发计划（轻量：目标 + 任务清单 + 优先级）
 > **日期**：2026-12-01
-> **参考**：[Lianx-Campus-CodeWiki.md](./Lianx-Campus-CodeWiki.md)（课表/待办/工具箱思路）、[DoIt-CodeWiki.md](./DoIt-CodeWiki.md)（静态站点与内容发布思路）
+> **参考**：[Lianx-Campus-CodeWiki.md](./docs/upstream/Lianx-Campus-CodeWiki.md)（课表/待办/工具箱思路）、[DoIt-CodeWiki.md](./DoIt-CodeWiki.md)（静态站点与内容发布思路）
 
 ---
 

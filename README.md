@@ -1,6 +1,6 @@
-# 电院（dianyuan）
+# 电院（DianYuan）
 
-专为**广西电力职业技术学院**打造的校园一站通：包含 Web 班级工具与 Android 客户端两个端。
+专为**广西电力职业技术学院**打造的校园工具：Android 客户端与 Web 班级工具两个端。
 
 > 本项目为个人学习与班级自用作品，与学校官方无关，数据仅供参考。
 
@@ -8,10 +8,11 @@
 
 | 目录 | 说明 |
 | :--- | :--- |
+| `DianYuan-Android/` | Android 客户端（电院 App，Kotlin + Jetpack Compose），衍生自上游 MIT 开源项目 |
 | `src/`、`index.html`、`vite.config.ts` | Web 班级工具前端（Vue 3 + Vite + TypeScript + Pinia + Dexie） |
 | `server/` | 后端无状态代理（Node.js 20，零第三方依赖，仅内置模块） |
-| `Lianx-GXDLXY/` | Android 客户端（Kotlin + Jetpack Compose，基于 Lianx 校园 MIT 版本二次开发） |
-| `public/` | 前端静态资源 |
+| `ios/` | iOS 端 SwiftUI 源码，已停止维护，仅保留备查 |
+| `docs/upstream/` | 上游开源资料归档（CodeWiki、上游 README），只作参考，不属于本项目产物 |
 
 ## Web 端
 
@@ -26,12 +27,12 @@ npm run build    # 构建产物到 dist/
 ## Android 端
 
 ```bash
-cd Lianx-GXDLXY
+cd DianYuan-Android
 ./gradlew :app:assembleDebug     # 编译调试包
 ./gradlew :app:testDebugUnitTest # 运行单元测试
 ```
 
-签名配置参考 `Lianx-GXDLXY/keystore.properties.example`，`keystore.properties`、`local.properties`、`.jks` 密钥库均只在本地保存，请勿提交。
+签名配置参考 `DianYuan-Android/keystore.properties.example`，`keystore.properties`、`local.properties`、`.jks` 密钥库均只在本地保存，请勿提交。
 
 ## 应用更新与发布
 
@@ -51,15 +52,16 @@ Android 客户端内置「检查更新」：启动动画结束后自动检测，
 | 字段 | 说明 |
 | :--- | :--- |
 | `versionCode` | 整数版本号，与 `app/build.gradle.kts` 的 `versionCode` 比对，大于当前值才提示更新 |
-| `versionName` | 展示用版本号，如 `"1.0.3"` |
+| `versionName` | 展示用版本号，如 `"1.0.4"` |
 | `apkUrl` | APK **直链**（GitHub Release 附件等可直链下载的地址） |
+| `giteeApkUrl` | 国内 Gitee Release 直链，作为 GitHub 不可用时的主兜底通道 |
 | `quarkUrl` | 夸克网盘分享页，作为访问不了 GitHub 时的手动下载兜底 |
 | `changelog` | 更新说明，支持多行（`\n` 换行） |
 | `force` | `true` 时对话框不可「稍后」，仅保留更新与网盘入口 |
 
 ### 发布新版本流程
 
-1. 修改 `Lianx-GXDLXY/app/build.gradle.kts`，递增 `versionCode` 与 `versionName`。
+1. 修改 `DianYuan-Android/app/build.gradle.kts`，递增 `versionCode` 与 `versionName`。
 2. 执行 `./gradlew :app:assembleDebug`（或 release 构建）生成 APK。
 3. 将 APK 上传到 GitHub Release（建议按 `v{versionName}` 打 tag，附件命名 `dianyuan-{versionName}.apk`），拿到直链。
 4. 同步修改根目录 `update.json` 的 `versionCode`、`versionName`、`apkUrl`、`changelog`，提交并推送。
@@ -75,6 +77,12 @@ Android 客户端内置「检查更新」：启动动画结束后自动检测，
 - 课表、成绩、待办等数据默认保存在本机，不主动上传。
 - 综测、体测、二课等计算工具结果为参考值，非校方官方版本。
 
+## 名称说明
+
+- 本项目对外统一使用「电院 / DianYuan」，产品名、模块名、发布产物均以此命名。
+- 历史名称「Lianx校园」仅指上游衍生来源，不再作为本项目的产品名或模块名使用。
+- 课表分享口令中的 `Lianx校园口令 DDKB1:` 前缀属于兼容契约，代码内保留，用于识别与导入旧版口令，不做替换。
+
 ## 开源许可
 
-本项目遵循 [MIT License](LICENSE)。Android 端第三方组件许可见 [THIRD_PARTY_NOTICES.md](Lianx-GXDLXY/THIRD_PARTY_NOTICES.md)，上游项目版权归其作者所有。
+本项目遵循 [MIT License](LICENSE)。Android 端第三方组件许可见 [THIRD_PARTY_NOTICES.md](DianYuan-Android/THIRD_PARTY_NOTICES.md)，上游项目版权归其作者所有；上游来源与许可义务不因本项目更名而改变。

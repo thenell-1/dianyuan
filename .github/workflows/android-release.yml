@@ -18,7 +18,7 @@ jobs:
       HAS_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
-        working-directory: Lianx-GXDLXY
+        working-directory: DianYuan-Android
     steps:
       - uses: actions/checkout@v4
 
