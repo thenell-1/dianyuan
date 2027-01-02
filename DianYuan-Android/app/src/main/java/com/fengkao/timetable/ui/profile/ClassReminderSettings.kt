@@ -10,9 +10,16 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +34,9 @@ import com.fengkao.timetable.data.ClassReminderKind
 import com.fengkao.timetable.data.local.AppSettings
 import com.fengkao.timetable.notify.ClassReminders
 import com.fengkao.timetable.notify.NoteReminders
+import com.fengkao.timetable.notify.ReminderCheckLevel
+import com.fengkao.timetable.notify.ReminderHealth
+import com.fengkao.timetable.notify.ReminderStatus
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.glass.GlassCard
 import com.fengkao.timetable.ui.theme.*
@@ -35,95 +45,156 @@ import com.fengkao.timetable.ui.theme.*
 @Composable
 internal fun ClassReminderSettings(settings: AppSettings, model: MainViewModel) {
     val context = LocalContext.current
-    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     var showLeadDialog by remember { mutableStateOf(false) }
-    var exact by remember { mutableStateOf(ClassReminders.exactAllowed(context)) }
-    var notify by remember { mutableStateOf(NoteReminders.canNotify(context)) }
-    var ignoringBattery by remember {
-        mutableStateOf(power?.isIgnoringBatteryOptimizations(context.packageName) == true)
-    }
-    var channelSilent by remember { mutableStateOf(ClassReminders.channelSilent(context)) }
+    val enabled = settings.remindBefore || settings.remindAtStart || settings.remindEarly
+    // 状态刷新：ON_RESUME（从系统设置返回）或授权回调后重新读取真实系统状态
+    var refreshKey by remember { mutableStateOf(0) }
     LifecycleResumeEffect(context) {
-        exact = ClassReminders.exactAllowed(context)
-        notify = NoteReminders.canNotify(context)
-        ignoringBattery = power?.isIgnoringBatteryOptimizations(context.packageName) == true
-        channelSilent = ClassReminders.channelSilent(context)
+        refreshKey++
         onPauseOrDispose {}
     }
+    val facts = remember(refreshKey, enabled) { ReminderStatus.facts(context, enabled) }
+    val checks = remember(facts) { ReminderHealth.checks(facts) }
+    val warning = remember(facts) { ReminderHealth.warningText(facts) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notify = NoteReminders.canNotify(context)
+        refreshKey++
     }
-    fun change(kind: ClassReminderKind, enabled: Boolean) {
-        model.setClassReminder(kind, enabled)
-        if (enabled && !notify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun change(kind: ClassReminderKind, value: Boolean) {
+        model.setClassReminder(kind, value)
+        if (value && !facts.notificationAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    val enabled = settings.remindBefore || settings.remindAtStart || settings.remindEarly
-    GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column {
-            // 课前提醒：一个开关 + 可自定义提前分钟数（不再写死 15 分钟）
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("课前提醒", color = InkDark, fontSize = 14.sp)
-                    Text(
-                        if (settings.remindBefore) "上课前 ${settings.remindBeforeMinutes} 分钟通知" else "已关闭",
-                        color = InkGray,
-                        fontSize = 11.sp,
-                    )
-                }
-                if (settings.remindBefore) {
-                    TextButton(
-                        onClick = { showLeadDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    fun openCheck(key: String) {
+        when (key) {
+            ReminderHealth.KEY_NOTIFICATION -> when {
+                facts.notificationAllowed -> openAppNotificationSettings(context)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> openAppNotificationSettings(context)
+            }
+            ReminderHealth.KEY_SOUND -> openAppNotificationSettings(context)
+            ReminderHealth.KEY_EXACT -> com.fengkao.timetable.ui.requestExactAlarmSettings(context)
+            ReminderHealth.KEY_BATTERY -> requestIgnoreBattery(context)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // —— 提醒可用性检查：4 项真实状态 + 操作入口 ——
+        GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text(
+                    "提醒可用性检查",
+                    color = InkDark, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                checks.forEachIndexed { index, check ->
+                    val statusColor = when (check.level) {
+                        ReminderCheckLevel.Ok -> BrandGreen
+                        ReminderCheckLevel.Warning, ReminderCheckLevel.Error -> Color(0xFFC53030)
+                        ReminderCheckLevel.Unknown -> Color(0xFFB26A00)
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { openCheck(check.key) }
+                            .padding(horizontal = 4.dp, vertical = 7.dp),
                     ) {
-                        Text("${settings.remindBeforeMinutes} 分钟", color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(check.title, color = InkDark, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(check.statusText, color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(" ›", color = InkGray, fontSize = 14.sp)
+                        }
+                        Text(check.detail, color = InkGray, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                    if (index < checks.lastIndex) HorizontalDivider(color = GlassEdge)
+                }
+            }
+        }
+
+        // —— 醒目警告：开启任一提醒且存在异常 / 需确认状态时，置于三个开关上方 ——
+        if (enabled && warning != null) {
+            val warnings = ReminderHealth.warnings(facts)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFFFF5F5))
+                    .border(1.dp, Color(0xFFFED7D7), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.ErrorOutline, null, tint = Color(0xFFC53030), modifier = Modifier.size(16.dp))
+                    Text(warning, color = Color(0xFF9B2C2C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    warnings.take(3).forEach { check ->
+                        val label = when (check.key) {
+                            ReminderHealth.KEY_NOTIFICATION -> "去授权通知"
+                            ReminderHealth.KEY_SOUND -> "通知设置"
+                            ReminderHealth.KEY_EXACT -> "精确闹钟"
+                            else -> "电池白名单"
+                        }
+                        TextButton(
+                            onClick = { openCheck(check.key) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) { Text(label, color = Color(0xFFC53030), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
-                Switch(
-                    settings.remindBefore,
-                    { change(ClassReminderKind.Before, it) },
-                    modifier = Modifier.semantics { contentDescription = "课前提醒" },
-                )
-            }
-            HorizontalDivider(color = GlassEdge)
-            ReminderSwitch("上课时刻提醒", settings.remindAtStart) { change(ClassReminderKind.Start, it) }
-            HorizontalDivider(color = GlassEdge)
-            ReminderSwitch("有早八时，前晚 22:00 提醒", settings.remindEarly) { change(ClassReminderKind.Early, it) }
-            if (enabled && !exact) {
-                Text("提醒可能延后。可在系统设置中允许精确闹钟。", color = InkGray, fontSize = 12.sp)
-                TextButton(onClick = {
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + context.packageName))
-                    runCatching { context.startActivity(intent) }
-                }) { Text("授予精确闹钟权限") }
-            }
-            if (enabled && !notify) TextButton(onClick = {
-                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                runCatching { context.startActivity(intent) }
-            }) { Text("打开系统通知设置") }
-            if (enabled && !ignoringBattery) {
                 Text(
-                    "系统可能限制后台运行，导致提醒到点不响。建议把应用加入电池优化白名单并允许自启动。",
-                    color = InkGray, fontSize = 12.sp,
+                    "若通知只有弹窗没有声音：请到「系统通知设置 → 电院」打开响铃/振动、关闭勿扰模式，再发送测试提醒确认。",
+                    color = Color(0xFF9B2C2C), fontSize = 11.sp, lineHeight = 16.sp,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { requestIgnoreBattery(context) }) { Text("忽略电池优化") }
+            }
+        }
+
+        // —— 三个提醒开关（课前 / 上课时刻 / 早八） ——
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("课前提醒", color = InkDark, fontSize = 14.sp)
+                        Text(
+                            if (settings.remindBefore) "上课前 ${settings.remindBeforeMinutes} 分钟通知" else "已关闭",
+                            color = InkGray,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (settings.remindBefore) {
+                        TextButton(
+                            onClick = { showLeadDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text("${settings.remindBeforeMinutes} 分钟", color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Switch(
+                        settings.remindBefore,
+                        { change(ClassReminderKind.Before, it) },
+                        modifier = Modifier.semantics { contentDescription = "课前提醒" },
+                    )
+                }
+                HorizontalDivider(color = GlassEdge)
+                ReminderSwitch("上课时刻提醒", settings.remindAtStart) { change(ClassReminderKind.Start, it) }
+                HorizontalDivider(color = GlassEdge)
+                ReminderSwitch("有早八时，前晚 22:00 提醒", settings.remindEarly) { change(ClassReminderKind.Early, it) }
+                HorizontalDivider(color = GlassEdge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { ClassReminders.notifyTest(context) }) { Text("发送测试提醒") }
+                    TextButton(onClick = { openAppNotificationSettings(context) }) { Text("系统通知设置") }
                     TextButton(onClick = { openAutoStartSettings(context) }) { Text("自启动设置") }
                 }
-            }
-            HorizontalDivider(color = GlassEdge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { ClassReminders.notifyTest(context) }) { Text("发送测试提醒") }
-                TextButton(onClick = { openAppNotificationSettings(context) }) { Text("系统通知设置") }
-            }
-            // 通知有弹窗但没声音：多半是系统把本应用的「响铃/振动」关掉了
-            if (enabled && (channelSilent || !notify)) {
-                Text(
-                    "若通知只有弹窗、没有提示音：请到「系统通知设置 → 电院」打开「响铃」与「悬浮通知」，并确认未开启静音/勿扰。",
-                    color = InkGray,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
+                if (enabled) {
+                    // 通知有弹窗但没声音：多半是系统把本应用的「响铃/振动」关掉了
+                    Text(
+                        "若通知只有弹窗、没有提示音：请到「系统通知设置 → 电院」打开「响铃」与「悬浮通知」，并确认未开启静音/勿扰。",
+                        color = InkGray,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                    )
+                }
             }
         }
     }

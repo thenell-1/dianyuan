@@ -233,15 +233,28 @@ internal fun ProfileScreen(
                         ProfilePage.REMINDERS -> {
                             ClassReminderSettings(settings, viewModel)
                             val permissionContext = LocalContext.current
+                            var exactAllowed by remember { mutableStateOf(com.fengkao.timetable.notify.ClassReminders.exactAllowed(permissionContext)) }
+                            var ignoringBattery by remember {
+                                mutableStateOf(
+                                    com.fengkao.timetable.notify.ReminderStatus.facts(permissionContext, true).ignoringBattery,
+                                )
+                            }
+                            androidx.lifecycle.compose.LifecycleResumeEffect(permissionContext) {
+                                exactAllowed = com.fengkao.timetable.notify.ClassReminders.exactAllowed(permissionContext)
+                                ignoringBattery = com.fengkao.timetable.notify.ReminderStatus.facts(permissionContext, true).ignoringBattery
+                                onPauseOrDispose {}
+                            }
                             SettingsSection("通知与权限") {
-                                SettingsHint("点击对应项会直接弹出系统权限询问或打开系统设置页。")
+                                SettingsHint("每项都显示当前系统状态，点击可弹出系统权限询问或打开系统设置页。")
                                 com.fengkao.timetable.ui.NotificationPermissionItem()
-                                SettingsItem("精确闹钟", Icons.Outlined.Alarm, "保证提醒准时，不被系统延后", divider = true) {
-                                    com.fengkao.timetable.ui.requestExactAlarmSettings(permissionContext)
-                                }
-                                SettingsItem("忽略电池优化", Icons.Outlined.BatteryStd, "可选，减少后台提醒被清理") {
-                                    com.fengkao.timetable.ui.openBatteryOptimizationSettings(permissionContext)
-                                }
+                                SettingsItem(
+                                    "精确闹钟", Icons.Outlined.Alarm, "保证提醒准时，不被系统延后",
+                                    value = if (exactAllowed) "已允许" else "未允许", divider = true,
+                                ) { com.fengkao.timetable.ui.requestExactAlarmSettings(permissionContext) }
+                                SettingsItem(
+                                    "忽略电池优化", Icons.Outlined.BatteryStd, "可选，减少后台提醒被清理",
+                                    value = if (ignoringBattery) "已忽略" else "未设置",
+                                ) { com.fengkao.timetable.ui.openBatteryOptimizationSettings(permissionContext) }
                             }
                             SettingsHint("全部权限都可稍后设置，不影响查看课表与离线功能。")
                         }
