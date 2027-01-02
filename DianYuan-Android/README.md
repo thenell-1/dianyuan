@@ -7,11 +7,14 @@
 ## 构建
 
 ```bash
-./gradlew :app:assembleDebug      # 调试包
 ./gradlew :app:testDebugUnitTest  # 单元测试
+./gradlew :app:assembleRelease    # 正式发布包（需配置正式 release keystore）
+./gradlew :app:assembleDebug      # 仅本地调试用，不可用于正式发布
 ```
 
-签名相关文件（`keystore.properties`、`local.properties`、`*.jks`）只在本机保存，不进入仓库，也不进入 CI 日志。
+> Debug 包带 `android:debuggable=true`，不得用于发布；正式包命令、签名配置与 CI 发布流程见 [BUILD.md](BUILD.md) 与仓库根目录 `README.md`。
+
+签名相关文件（`keystore.properties`、`local.properties`、`*.jks`）只在本机保存，不进入仓库，也不进入 CI 日志；CI 通过 `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD` 四个 Secrets 注入。
 
 ## 目录
 
