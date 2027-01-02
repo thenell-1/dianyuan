@@ -328,7 +328,8 @@
           startPeriod: parsed.startP,
           endPeriod: parsed.endP,
           weeks: weeks.length ? weeks : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
-          weeksText: parsed.weeksText,
+          weeksText: weeks.length ? parsed.weeksText : '',
+          weeksEstimated: !weeks.length,
           place: parsed.place,
           teacher: parsed.teacher,
         });
@@ -431,10 +432,12 @@
 
           if (!name || name === '&nbsp;') continue;
 
+          var weeksEstimated = false;
           var weeks = parseWeeks(weeksText);
           if (!weeks.length) {
             weeks = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
             weeksText = '';
+            weeksEstimated = true;
           }
 
           items.push({
@@ -444,6 +447,7 @@
             endPeriod: endP,
             weeks: weeks,
             weeksText: weeksText,
+            weeksEstimated: weeksEstimated,
             place: place,
             teacher: teacher,
           });
@@ -498,7 +502,8 @@
               startPeriod: parsed.startP,
               endPeriod: parsed.endP,
               weeks: weeks.length ? weeks : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
-              weeksText: parsed.weeksText,
+              weeksText: weeks.length ? parsed.weeksText : '',
+              weeksEstimated: !weeks.length,
               place: parsed.place,
               teacher: parsed.teacher,
             });
@@ -542,11 +547,13 @@
       startNode: it.startPeriod,
       endNode: it.endPeriod,
       weeks: weeksStr,
-      parity: parity
+      parity: parity,
+      weeksEstimated: !!it.weeksEstimated
     };
-    // 去重：同课名 + 同节次 + 同星期 + 同起始周 视为同一门课
+    // 去重：同课名 + 同节次 + 同星期 + 同起始周 视为同一门课；重复时优先保留非估算周次
     var key = [entry.name, entry.day, entry.startNode, entry.endNode, entry.weeks, entry.room].join('|');
-    if (!seen[key]) { seen[key] = true; dedup.push(entry); }
+    if (!seen[key]) { seen[key] = dedup.length; dedup.push(entry); }
+    else if (dedup[seen[key]].weeksEstimated && !entry.weeksEstimated) { dedup[seen[key]] = entry; }
   }
 
   return JSON.stringify({

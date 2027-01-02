@@ -98,6 +98,50 @@ class DongdianSemesterTest {
         assertEquals(null, DongdianSemester.status("null"))
     }
 
+    @Test fun weeksEstimatedFlagIsPreservedAndDefaultsFalse() {
+        val estimated = entry("1-16", 0).replace("}", ",\"weeksEstimated\":true}")
+        val course = DongdianSemester.parse(payload(estimated)).courses.single()
+        assertTrue(course.weeksEstimated)
+        assertEquals("", course.weeksText)
+
+        // 旧缓存 / 旧分享没有该字段 → 默认 false，周次文案保持原样
+        val legacy = DongdianSemester.parse(payload(entry("1-8", 0))).courses.single()
+        assertEquals(false, legacy.weeksEstimated)
+        assertEquals("1-8周", legacy.weeksText)
+    }
+
+    @Test fun dedupPrefersNonEstimatedCourseRegardlessOfOrder() {
+        val estimated = entry("1-8", 0).replace("}", ",\"weeksEstimated\":true}")
+        val precise = entry("1-8", 0)
+        val estFirst = DongdianSemester.parse(payload("$estimated,$precise")).courses.single()
+        assertEquals(false, estFirst.weeksEstimated)
+        assertEquals("1-8周", estFirst.weeksText)
+        val estLast = DongdianSemester.parse(payload("$precise,$estimated")).courses.single()
+        assertEquals(false, estLast.weeksEstimated)
+        // 只有估算条目时保留估算标记
+        val onlyEst = DongdianSemester.parse(payload(estimated)).courses.single()
+        assertEquals(true, onlyEst.weeksEstimated)
+    }
+
+    @Test fun errorPayloadReportsReadableMessageInsteadOfNull() {
+        val login = assertThrows(IllegalArgumentException::class.java) {
+            DongdianSemester.parse("""{"status":"login_required","message":"会话已过期"}""")
+        }
+        assertTrue(login.message!!.contains("status=login_required"))
+        assertTrue(login.message!!.contains("会话已过期"))
+        assertTrue(!login.message!!.contains("msg=null"))
+
+        val cleaned = assertThrows(IllegalArgumentException::class.java) {
+            DongdianSemester.parse("""{"status":"error","message":"<b>系统</b><br>维护中\n请稍后"}""")
+        }
+        assertTrue(cleaned.message!!.contains("系统 维护中 请稍后"))
+
+        val noMessage = assertThrows(IllegalArgumentException::class.java) {
+            DongdianSemester.parse("""{"status":"timeout"}""")
+        }
+        assertTrue(noMessage.message!!.contains("msg=未提供"))
+    }
+
     @Test fun reimportReplacesOnlySchoolTermAndKeepsSeparateLocalPreferences() = runBlocking {
         val repo = DongdianImportRepository(ScheduleCache(folder.root))
         val first = DongdianSemester.parse(payload())

@@ -23,6 +23,8 @@ internal data class DongdianSemester(
         private val format = Json { ignoreUnknownKeys = true }
         private val semesterId = Regex("""(20\d{2})-(20\d{2})-([1-3])""")
         private val weekRange = Regex("""(\d{1,2})(?:\s*[-~～–至]\s*(\d{1,2}))?""")
+        private val htmlTag = Regex("""<[^>]*>""")
+        private val whitespace = Regex("""\s+""")
 
         fun status(payload: String): String? {
             if (payload.length > MaxPayloadLength) return null
@@ -30,17 +32,34 @@ internal data class DongdianSemester(
             return (root?.get("status") as? JsonPrimitive)?.contentOrNull
         }
 
+        /** 读取 payload 根对象的 message：去 HTML 标签、折叠空白，截断到 120 字符。 */
+        private fun messageFrom(root: JsonObject?): String? {
+            val raw = (root?.get("message") as? JsonPrimitive)?.contentOrNull ?: return null
+            val cleaned = raw.replace(htmlTag, " ").replace(whitespace, " ").trim()
+            return cleaned.take(120).takeIf { it.isNotEmpty() }
+        }
+
         fun parse(payload: String): DongdianSemester {
             require(payload.length <= MaxPayloadLength) { "payload too large: ${payload.length}" }
+            // 先看原始 JSON 根对象的 status/message：非 ready 时即使缺字段也能给出真实原因
+            val root = runCatching { format.parseToJsonElement(payload) }.getOrNull() as? JsonObject
+            val rawStatus = (root?.get("status") as? JsonPrimitive)?.contentOrNull
+            if (rawStatus != null && rawStatus != "ready") {
+                throw IllegalArgumentException(
+                    "extract.js status=$rawStatus, msg=${messageFrom(root) ?: "未提供"}",
+                )
+            }
             val fields = format.decodeFromString<Page>(payload)
-            require(fields.status == "ready") { "extract.js status=${fields.status}, msg=${(fields as? Map<*, *>)?.get("message")}" }
+            require(fields.status == "ready") {
+                "extract.js status=${fields.status}, msg=${messageFrom(root) ?: "未提供"}"
+            }
             require(fields.courses.size <= 300) { "too many courses: ${fields.courses.size}" }
             val id = semesterId.matchEntire(fields.semester) ?: error("semester id bad: ${fields.semester}")
             val (year, followingYear, term) = id.destructured
             require(followingYear.toInt() == year.toInt() + 1) { "semester year mismatch" }
             val notes = fields.remarks.trim()
             require(notes.length <= 4_000) { "remarks too long" }
-            val courses = fields.courses.map(::parseCourse).distinctBy(::dedupKey)
+            val courses = dedup(fields.courses.map(::parseCourse))
             require(courses.isNotEmpty() || notes.isNotEmpty()) { "empty courses" }
             val lastCourseWeek = courses.maxOfOrNull { it.weeks.last() } ?: 1
             return DongdianSemester(
@@ -49,6 +68,17 @@ internal data class DongdianSemester(
                 courses,
                 notes,
             )
+        }
+
+        /** 去重合并：同 dedupKey 只保留一条，优先保留非估算（weeksEstimated = false）的记录。 */
+        private fun dedup(courses: List<CourseBlock>): List<CourseBlock> {
+            val chosen = LinkedHashMap<CourseBlock, CourseBlock>()
+            for (course in courses) {
+                val key = dedupKey(course)
+                val old = chosen[key]
+                if (old == null || (old.weeksEstimated && !course.weeksEstimated)) chosen[key] = course
+            }
+            return chosen.values.toList()
         }
 
         /**
@@ -61,7 +91,7 @@ internal data class DongdianSemester(
          *
          * 因此不要改成 `.distinct()`——那会把 weeksText 算进键里，全角逗号这类重复条目会翻倍。
          */
-        private fun dedupKey(block: CourseBlock): CourseBlock = block.copy(weeksText = "")
+        private fun dedupKey(block: CourseBlock): CourseBlock = block.copy(weeksText = "", weeksEstimated = false)
 
         private fun parseCourse(course: Entry): CourseBlock {
             val name = course.name.trim()
@@ -104,7 +134,8 @@ internal data class DongdianSemester(
                 startPeriod = course.startNode,
                 endPeriod = course.endNode,
                 weeks = weeks,
-                weeksText = "${course.weeks.trim()}周$suffix",
+                weeksText = if (course.weeksEstimated) "" else "${course.weeks.trim()}周$suffix",
+                weeksEstimated = course.weeksEstimated,
             )
         }
     }
@@ -128,5 +159,6 @@ internal data class DongdianSemester(
         val endNode: Int,
         val weeks: String,
         val parity: Int,
+        val weeksEstimated: Boolean = false,
     )
 }
