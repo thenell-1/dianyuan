@@ -280,6 +280,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     private fun bootstrap() = viewModelScope.launch {
+        // 旧版自排课程没有 termKey：一次性归入当前激活学期并落盘
+        container.settings.migrateLegacyCustomCourses()
         val settings = container.settings.first()
         val calendarTerm = TermCalculator.autoTerm(today)
         val (schedule, availableTerms, todos) = withContext(Dispatchers.IO) {
@@ -349,7 +351,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun shareSchedule(): SharedSchedule {
         val current = state.value
         val term = current.term ?: TermCalculator.autoTerm()
-        val courses = current.schedule?.courses.orEmpty() + current.settings.customCourses.map { it.toCourseBlock() }
+        // 仅导出当前学期的自排课程，避免把上学期课程带进分享文件
+        val courses = current.schedule?.courses.orEmpty() +
+            current.settings.customCoursesFor(term).map { it.toCourseBlock() }
         val visible = courses.filterNot { it.stableKey in current.settings.hiddenCourses }
         return ScheduleShareCodec.from(current.settings.termStartFor(term, current.schedule), visible)
     }
@@ -587,9 +591,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reloadSettings()
     }
 
-    /** 添加用户手动课程（本地存储，与教务课表合并显示） */
+    /** 添加用户手动课程（本地存储，与教务课表合并显示）；写入当前学期归属 */
     fun addCustomCourse(c: com.fengkao.timetable.data.model.CustomCourse) = viewModelScope.launch {
-        container.settings.addCustomCourse(c)
+        val term = state.value.term ?: TermCalculator.autoTerm()
+        val tagged = if (c.termKey.isBlank()) c.copy(termKey = term.storageKey) else c
+        container.settings.addCustomCourse(tagged)
         container.settings.advanceOnboarding()
         reloadSettings()
     }
@@ -600,12 +606,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reloadSettings()
     }
 
-    /** 整体替换一组自排课程：用于编辑自排课程（移除旧时段、写入新时段）或批量删除 */
+    /** 整体替换一组自排课程：用于编辑自排课程（移除旧时段、写入新时段）或批量删除；只影响当前学期 */
     fun replaceCustomCourses(
         remove: List<com.fengkao.timetable.data.model.CustomCourse>,
         add: List<com.fengkao.timetable.data.model.CustomCourse>,
     ) = viewModelScope.launch {
-        container.settings.replaceCustomCourses(remove, add)
+        val termKey = (state.value.term ?: TermCalculator.autoTerm()).storageKey
+        container.settings.replaceCustomCourses(remove, add.map { if (it.termKey.isBlank()) it.copy(termKey = termKey) else it })
         reloadSettings()
     }
 

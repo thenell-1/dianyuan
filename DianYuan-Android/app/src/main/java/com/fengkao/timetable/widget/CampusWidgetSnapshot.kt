@@ -54,8 +54,11 @@ internal data class CampusWidgetSnapshot(
             val classes = calendar.classesOn(today)
             val week = if (today in calendar.firstDay..calendar.lastDay)
                 TermCalculator.weekOf(calendar.firstDay, today) else null
-            val courses = (snapshot?.courses.orEmpty() + settings.customCourses.map { it.toCourseBlock() })
-                .filter { week != null && it.coversWeek(week) && it.stableKey !in settings.hiddenCourses }
+            val weekCourses = (snapshot?.courses.orEmpty() + settings.customCoursesFor(term).map { it.toCourseBlock() })
+                .filterNot { it.stableKey in settings.hiddenCourses }
+            val courses = (if (week != null) {
+                com.fengkao.timetable.data.ScheduleAdjustments.apply(weekCourses, settings.scheduleAdjustments, week)
+            } else emptyList())
                 .distinctBy { it.stableKey }
                 .sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }, { it.name }))
             val days = if (settings.showWeekend || courses.any { it.dayOfWeek > 5 }) 7 else 5

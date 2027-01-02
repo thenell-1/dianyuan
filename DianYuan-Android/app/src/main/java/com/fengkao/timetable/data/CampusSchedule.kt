@@ -4,7 +4,6 @@ import com.fengkao.timetable.data.holiday.HolidayData
 import com.fengkao.timetable.data.local.AppSettings
 import com.fengkao.timetable.data.model.CachedSchedule
 import com.fengkao.timetable.data.model.CourseBlock
-import com.fengkao.timetable.data.model.ScheduleAdjustment
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -32,43 +31,23 @@ class CampusSchedule(
     val firstDay: LocalDate = settings.termStartFor(term, snapshot)
     val lastDay: LocalDate = firstDay.plusWeeks(settings.effectiveTermWeeks(snapshot).toLong()).minusDays(1)
     private val periods = settings.periodTimes().associateBy { it.period }
-    private val courses = (snapshot?.courses.orEmpty() + settings.customCourses.map { it.toCourseBlock() })
-        .filterNot { it.stableKey in settings.hiddenCourses }
-        .groupBy { it.dayOfWeek }
+    /** 整张课表（含自排课，排除隐藏课）；调课必须先在整表上应用再按目标星期过滤，跨日 Move 才不会错位 */
+    private val courses: List<CourseBlock> =
+        (snapshot?.courses.orEmpty() + settings.customCoursesFor(term).map { it.toCourseBlock() })
+            .filterNot { it.stableKey in settings.hiddenCourses }
 
     fun classesOn(day: LocalDate): List<ClassSlot> {
         if (day < firstDay || day > lastDay) return emptyList()
         // 法定假期不上课：日程、提醒、下一节课、桌面组件统一按这一处判断
         if (HolidayData.holidayOn(day) != null) return emptyList()
         val week = TermCalculator.weekOf(firstDay, day)
-        val raw = courses[day.dayOfWeek.value].orEmpty().filter { it.coversWeek(week) }
-        val adjusted = applyAdjustments(raw, week)
+        val adjusted = ScheduleAdjustments.apply(courses, settings.scheduleAdjustments, week)
+            .filter { it.dayOfWeek == day.dayOfWeek.value }
         return adjusted.mapNotNull { course ->
             val start = periods[course.startPeriod]?.start ?: return@mapNotNull null
             val end = periods[course.endPeriod]?.end ?: return@mapNotNull null
             ClassSlot(course, day.atTime(start), day.atTime(end))
         }.flatMap(::splitAcrossLunch).distinct().sortedBy { it.start }
-    }
-
-    /** 临时调课 merge：Cancel 删除 / Move 替换 / AddExtra 追加（独立于原始数据） */
-    private fun applyAdjustments(raw: List<CourseBlock>, week: Int): List<CourseBlock> {
-        val adj = settings.scheduleAdjustments.filter { it.week == week }
-        if (adj.isEmpty()) return raw
-        val out = raw.toMutableList()
-        adj.filterIsInstance<ScheduleAdjustment.Cancel>().forEach { c -> out.retainAll { it.stableKey != c.stableKey } }
-        adj.filterIsInstance<ScheduleAdjustment.Move>().forEach { m ->
-            val idx = out.indexOfFirst { it.stableKey == m.stableKey }
-            if (idx >= 0) out[idx] = m.toCourseBlock(out[idx])
-        }
-        adj.filterIsInstance<ScheduleAdjustment.AddExtra>().forEach { e ->
-            out += CourseBlock(
-                name = e.name, place = e.place, teacher = e.teacher, campus = "",
-                dayOfWeek = e.dayOfWeek, startPeriod = e.startPeriod, endPeriod = e.endPeriod,
-                weeks = listOf(week), weeksText = "临时课（第${week}周）",
-                className = "tmp_adj_${week}_${e.dayOfWeek}",
-            )
-        }
-        return out
     }
 
     private fun splitAcrossLunch(slot: ClassSlot): List<ClassSlot> {

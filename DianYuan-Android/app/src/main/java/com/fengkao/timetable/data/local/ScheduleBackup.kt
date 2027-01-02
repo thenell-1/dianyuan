@@ -66,7 +66,7 @@ internal data class ScheduleBackup(
                 course.name.isNotBlank() && course.name.length <= 160 && course.place.length <= 160 &&
                     course.teacher.length <= 160 && validSlot(course.dayOfWeek, course.startPeriod, course.endPeriod) &&
                     course.startWeek in 1..40 && course.endWeek in course.startWeek..40 &&
-                    (!course.oddOnly || !course.evenOnly)
+                    (!course.oddOnly || !course.evenOnly) && course.termKey.length <= 16
             })
             return data.copy(semesters = data.semesters.map { it.copy(student = StudentInfo()) })
         }

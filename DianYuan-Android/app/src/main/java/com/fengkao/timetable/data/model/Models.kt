@@ -19,6 +19,8 @@ data class CourseBlock(
     val weeks: List<Int>,
     val weeksText: String,
     val className: String = "",
+    /** 抓取脚本没拿到周次、按 1–16 周兜底时为 true；旧缓存/旧分享默认 false */
+    val weeksEstimated: Boolean = false,
 ) {
     fun coversWeek(week: Int): Boolean = week in weeks
 
@@ -93,6 +95,8 @@ data class CustomCourse(
     val endWeek: Int,
     val oddOnly: Boolean = false,
     val evenOnly: Boolean = false,
+    /** 所属学期（TermSpec.storageKey 格式，如 2026_1）；旧数据为空，由一次性迁移归入当时激活学期 */
+    val termKey: String = "",
 ) {
     fun toCourseBlock(): CourseBlock {
         val weeks = (startWeek..endWeek).filter {
@@ -178,6 +182,7 @@ sealed class ScheduleAdjustment {
 
 /**
  * 默认作息（1–11 节），取自广西电力职业技术学院官方课表作息。
+ * 第 7 节 16:10–16:50 与第 8 节 16:51–17:30 之间仅 1 分钟，经产品负责人 2027-01-02 确认属校方实际作息，并非笔误。
  * 如有不同校区 / 特殊安排，用户可在「我的 → 课表设置 → 上课时间」中自行修改。
  */
 fun defaultPeriodTimes(): List<PeriodTime> = listOf(

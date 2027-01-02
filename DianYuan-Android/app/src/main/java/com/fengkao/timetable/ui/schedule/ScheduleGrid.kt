@@ -60,9 +60,6 @@ import com.fengkao.timetable.ui.theme.paletteFor
 import java.time.LocalDate
 
 private val DAY_CHARS = listOf("一", "二", "三", "四", "五", "六", "日")
-private val MONTH_EN = listOf(
-    "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
-)
 
 private val RowHeight = 48.dp
 /** 调休补班日强调色（与表头「班」角标一致） */
@@ -136,21 +133,33 @@ fun ScheduleGrid(
                 // 月份始终居中于两轴交点
                 contentAlignment = Alignment.Center,
             ) {
+                val header = weekRangeHeader(weekStart)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "${weekStart.monthValue}",
-                        fontSize = 20.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandGreen,
-                    )
-                    Text(
-                        MONTH_EN[weekStart.monthValue - 1],
-                        fontSize = 8.sp,
-                        lineHeight = 10.sp,
-                        letterSpacing = 1.sp,
-                        color = BrandGreen.copy(alpha = 0.65f),
-                    )
+                    // 周标题显示本周日期范围；跨月周两行各标一个月份，月内周紧凑显示起止
+                    if (header.crossMonth) {
+                        Text(
+                            header.startLabel,
+                            fontSize = 10.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandGreen,
+                        )
+                        Text(
+                            "–${header.endLabel}",
+                            fontSize = 10.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandGreen.copy(alpha = 0.72f),
+                        )
+                    } else {
+                        Text(
+                            header.text,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandGreen,
+                        )
+                    }
                 }
             }
             shownDays.forEach { day ->
@@ -158,7 +167,7 @@ fun ScheduleGrid(
                 val isToday = today != null && today == date
                 val hasExamOnDay = weekExams.any { it.deadlineDate == date }
                 val isWeekend = day >= 6
-                // 休/班：以教务课表为准、国务院安排为辅，统一走 HolidayData.badgeFor
+                // 休/班：法定假期统一停课，调休补班日仅当天确有课才标「班」，统一走 HolidayData.badgeFor
                 val hasClass = weekCourses.any { it.dayOfWeek == day }
                 val holidayBadge = HolidayData.badgeFor(date, hasClass)
                 val isMakeupClassDay = holidayBadge == "班"
@@ -366,8 +375,20 @@ private fun CourseCard(
     val shape = RoundedCornerShape(8.dp)
     // 临时调课生成的卡：Move 写「临时调课（第X周）」，AddExtra 写「临时课（第X周）」
     val adjusted = course.weeksText.startsWith("临时")
+    val span = course.endPeriod - course.startPeriod + 1
     // 图标只在 2 节以上的卡显示：单节卡太矮，塞不下课名+教室
-    val showIcon = iconKey != null && (course.endPeriod - course.startPeriod + 1) >= 2
+    val showIcon = iconKey != null && span >= 2
+    // 可读性自适应（P2-02）：按卡片高度给课名更多行数、字号随列宽收敛，优先保证课名完整可读
+    val nameFontSize = when {
+        narrow -> if (span >= 2) 9.sp else 8.5.sp
+        else -> if (span >= 2) 10.5.sp else 9.5.sp
+    }
+    val nameLineHeight = (nameFontSize.value * 1.18f).sp
+    val nameMaxLines = when {
+        span >= 3 -> 4
+        span == 2 -> 3
+        else -> 2
+    }
     Column(
         modifier
             .shadow(elevation = 1.dp, shape = shape, clip = false)
@@ -385,17 +406,17 @@ private fun CourseCard(
                 )
             }
             .clickable(onClick = onClick)
-            .padding(start = 7.dp, end = 4.dp, top = 5.dp, bottom = 3.dp)
+            .padding(start = 6.dp, end = 3.dp, top = 4.dp, bottom = 2.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Text(
                 nameOverrides[course.name] ?: course.name,
                 modifier = Modifier.weight(1f),
-                fontSize = if (narrow) 10.sp else 11.sp,
-                lineHeight = if (narrow) 11.sp else 13.sp,
+                fontSize = nameFontSize,
+                lineHeight = nameLineHeight,
                 fontWeight = FontWeight.Bold,
                 color = pal.title,
-                maxLines = 2,
+                maxLines = nameMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             // 考试角标占据标题行右侧独立位置，不叠在课程名上
@@ -404,10 +425,11 @@ private fun CourseCard(
                 ExamBadge(compact = true, onClick = { onExamClick(exam) })
             }
         }
-        if (course.place.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(course.place, color = pal.body, fontSize = 8.sp, lineHeight = 10.sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // 地点让位课名：仅双节及以上展示，单行省略，完整信息进详情页看
+        if (span >= 2 && course.place.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(course.place, color = pal.body, fontSize = 7.5.sp, lineHeight = 9.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // 课程专属图标：沉底展示，与文字同色系，突出课程身份
         if (showIcon) {

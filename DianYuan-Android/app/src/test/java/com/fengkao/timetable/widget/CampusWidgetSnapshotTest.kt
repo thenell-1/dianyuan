@@ -37,7 +37,7 @@ class CampusWidgetSnapshotTest {
     }
 
     @Test fun weeklyCardUsesCurrentWeekAndRespectsHiddenAndManualCourses() {
-        val manual = CustomCourse("自习", dayOfWeek = 2, startPeriod = 4, endPeriod = 4, startWeek = 1, endWeek = 2)
+        val manual = CustomCourse("自习", dayOfWeek = 2, startPeriod = 4, endPeriod = 4, startWeek = 1, endWeek = 2, termKey = "2026_1")
         val settings = AppSettings(hiddenCourses = setOf(morning.stableKey), customCourses = listOf(manual))
         val current = CampusWidgetSnapshot.make(monday.atTime(10, 0), term, settings, cache, null)
         assertEquals(7, current.days)

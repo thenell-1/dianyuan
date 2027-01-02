@@ -112,6 +112,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengkao.timetable.data.TermCalculator
 import com.fengkao.timetable.data.CampusWeather
+import com.fengkao.timetable.data.ScheduleAdjustments
+import com.fengkao.timetable.data.dongdian.WeekRecovery
 import com.fengkao.timetable.data.holiday.HolidayData
 import com.fengkao.timetable.ui.onboarding.GuideAnchor
 import com.fengkao.timetable.ui.onboarding.GuideMessage
@@ -248,8 +250,8 @@ internal fun ScheduleScreen(
     val settings = state.settings
     val term = state.term ?: TermCalculator.autoTerm()
     val termStart = viewModel.termStartOf(settings, term)
-    // 教务课表 + 用户手动添加课程（本地）合并展示
-    val courses = (state.schedule?.courses.orEmpty()) + state.settings.customCourses.map { it.toCourseBlock() }
+    // 教务课表 + 当前学期手动添加课程（本地）合并展示，切学期不串自排课
+    val courses = (state.schedule?.courses.orEmpty()) + state.settings.customCoursesFor(term).map { it.toCourseBlock() }
     val activePage = LocalPageActive.current
     LaunchedEffect(requestManualCourse, activePage) {
         if (requestManualCourse && activePage) {
@@ -260,13 +262,8 @@ internal fun ScheduleScreen(
     val paletteMap = remember(courses) { paletteMapForCourses(courses) }
     val today = campus.now.toLocalDate()
 
-    // 周次完整性检测：老版本导入的课表如果 JS 没抓到周次文本会 fallback 成 1-16 周（weeksText 留空）。
-    // 统计有多少门课满足「weeksText 空 + 全是 1-16 周」——数量 >= 3 时提示用户重新导入。
-    val weekRecoverCandidates = remember(courses) {
-        courses.count { c ->
-            c.weeksText.isBlank() && c.weeks.size >= 14 && c.weeks.first() == 1 && c.weeks.last() == 16
-        }
-    }
+    // 周次完整性检测：新数据看 weeksEstimated 显式标记；旧缓存用 WeekRecovery 的保守启发式识别
+    val weekRecoverCount = remember(courses) { WeekRecovery.summarize(courses).warningCount }
 
     // 桌面 Widget 深链：点击 Widget 课程 → 打开对应课程详情
     LaunchedEffect(state.widgetCourseKey) {
@@ -347,8 +344,8 @@ internal fun ScheduleScreen(
                     }
                 }
             }
-            // 迁移提示：检测到老版本 JS fallback 的 1-16 周数据
-            if (weekRecoverCandidates >= 3) {
+            // 迁移提示：检测到周次估算 / 老版本 JS fallback 的 1-16 周数据
+            if (weekRecoverCount > 0) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -362,7 +359,7 @@ internal fun ScheduleScreen(
                 ) {
                     Icon(Icons.Outlined.AutoAwesome, null, tint = Color(0xFFD48806), modifier = Modifier.size(16.dp))
                     Text(
-                        "检测到 $weekRecoverCandidates 门课程的周次可能未正确识别（当前按 1-16 周显示），建议重新导入课表",
+                        "检测到 $weekRecoverCount 门课程的周次为估算的 1–16 周，请核对后重新导入",
                         color = Color(0xFF874D00),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -545,7 +542,7 @@ internal fun ScheduleScreen(
                         val ws = TermCalculator.weekStart(termStart, w)
                         val we = ws.plusDays(6)
                         val days = (0..6).map { ws.plusDays(it.toLong()) }
-                        // 与课表表头同口径（HolidayData.badgeFor）：以教务课表为准、国务院安排为辅
+                        // 与课表表头同口径（HolidayData.badgeFor）：法定假期统一停课，调休补班日仅校内确有安排才标「班」
                         val weekAdjusted = adjustedCoursesForWeek(courses, settings, w)
                         val badges = days.associateWith { d ->
                             HolidayData.badgeFor(d, weekAdjusted.any { it.dayOfWeek == d.dayOfWeek.value })
@@ -625,7 +622,7 @@ internal fun ScheduleScreen(
                     }
                 }
                 Text(
-                    "日期与课程以教务系统为准；假期、调休参考国务院安排，补班日是否上课以教务课表为准。",
+                    "法定假期按国务院安排停课，学校临时补课/调课以临时调课或教务通知为准；休/班为参考，以学校通知为准。",
                     fontSize = 11.sp,
                     color = InkGray,
                     modifier = Modifier.padding(top = 8.dp),
@@ -653,13 +650,14 @@ internal fun ScheduleScreen(
 
     // ---- 课程详情 ----
     detailCourse?.let { course ->
-        // 自排课程判定：stableKey + 地点 + 周次全部对得上才算自排课，避免误认同名教务课
-        val customGroup = remember(course, settings.customCourses) {
-            val matched = settings.customCourses.firstOrNull {
+        // 自排课程判定：stableKey + 地点 + 周次全部对得上才算自排课，避免误认同名教务课；只匹配当前学期
+        val termCustomCourses = settings.customCoursesFor(term)
+        val customGroup = remember(course, termCustomCourses) {
+            val matched = termCustomCourses.firstOrNull {
                 val block = it.toCourseBlock()
                 block.stableKey == course.stableKey && it.place == course.place && block.weeks == course.weeks
             }
-            if (matched == null) emptyList() else settings.customCourses.filter { c ->
+            if (matched == null) emptyList() else termCustomCourses.filter { c ->
                 c.name == matched.name && c.place == matched.place && c.teacher == matched.teacher &&
                     c.startWeek == matched.startWeek && c.endWeek == matched.endWeek &&
                     c.oddOnly == matched.oddOnly && c.evenOnly == matched.evenOnly
@@ -688,7 +686,8 @@ internal fun ScheduleScreen(
                             adj.newEndPeriod == course.endPeriod)
                 is ScheduleAdjustment.AddExtra -> course.className.startsWith("tmp_adj_") &&
                     adj.name == course.name && adj.dayOfWeek == course.dayOfWeek &&
-                    adj.startPeriod == course.startPeriod && adj.endPeriod == course.endPeriod
+                    adj.startPeriod == course.startPeriod && adj.endPeriod == course.endPeriod &&
+                    adj.place == course.place && adj.teacher == course.teacher
             }
         }
         // 详情页在「查看/编辑」开着时收起：两层 BottomSheet 叠在一起，下层卡片会透上来，
@@ -848,27 +847,11 @@ private fun adjustedCoursesForWeek(
     courses: List<CourseBlock>,
     settings: com.fengkao.timetable.data.local.AppSettings,
     week: Int,
-): List<CourseBlock> {
-    val wc = courses.filter { it.coversWeek(week) && it.stableKey !in settings.hiddenCourses }
-    val adj = settings.scheduleAdjustments.filter { it.week == week }
-    val result = wc.toMutableList()
-    adj.filterIsInstance<ScheduleAdjustment.Cancel>().forEach { c ->
-        result.retainAll { it.stableKey != c.stableKey }
-    }
-    adj.filterIsInstance<ScheduleAdjustment.Move>().forEach { m ->
-        val idx = result.indexOfFirst { it.stableKey == m.stableKey }
-        if (idx >= 0) result[idx] = m.toCourseBlock(result[idx])
-    }
-    adj.filterIsInstance<ScheduleAdjustment.AddExtra>().forEach { e ->
-        result += CourseBlock(
-            name = e.name, place = e.place, teacher = e.teacher, campus = "",
-            dayOfWeek = e.dayOfWeek, startPeriod = e.startPeriod, endPeriod = e.endPeriod,
-            weeks = listOf(week), weeksText = "临时课（第${week}周）",
-            className = "tmp_adj_${week}_${e.dayOfWeek}",
-        )
-    }
-    return result
-}
+): List<CourseBlock> = ScheduleAdjustments.apply(
+    courses.filterNot { it.stableKey in settings.hiddenCourses },
+    settings.scheduleAdjustments,
+    week,
+)
 
 @Composable
 private fun WeekAnimatedGrid(

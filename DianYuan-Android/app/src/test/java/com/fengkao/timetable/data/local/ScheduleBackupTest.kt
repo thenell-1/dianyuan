@@ -49,5 +49,25 @@ class ScheduleBackupTest {
             ScheduleBackup(semesters = emptyList(), manualCourses = listOf(invalidCourse)).encode().byteInputStream()
                 .use { ScheduleBackup.read(it) }
         }
+        // termKey 长度受校验约束
+        val badTerm = CustomCourse("自习", dayOfWeek = 1, startPeriod = 1, endPeriod = 1, startWeek = 1, endWeek = 1, termKey = "x".repeat(17))
+        assertThrows(IllegalArgumentException::class.java) {
+            ScheduleBackup(semesters = emptyList(), manualCourses = listOf(badTerm)).encode().byteInputStream()
+                .use { ScheduleBackup.read(it) }
+        }
+    }
+
+    @Test fun backupPreservesTermKeyAndLegacyCoursesDefaultToBlank() {
+        val course = CustomCourse("自习", dayOfWeek = 5, startPeriod = 4, endPeriod = 4, startWeek = 1, endWeek = 10, termKey = "2026_1")
+        val backup = ScheduleBackup(semesters = emptyList(), manualCourses = listOf(course))
+        val decoded = ScheduleBackup.read(backup.encode().byteInputStream())
+        assertEquals(listOf(course), decoded.manualCourses)
+        assertEquals("2026_1", decoded.manualCourses.single().termKey)
+
+        // 旧备份没有 termKey 字段：可正常读取，默认空串（由恢复时归入当前激活学期）
+        val legacy = """{"format":"dongdian-timetable","version":1,"semesters":[],"manualCourses":[{"name":"旧自排","dayOfWeek":1,"startPeriod":1,"endPeriod":2,"startWeek":1,"endWeek":16}]}"""
+        val legacyCourses = ScheduleBackup.read(legacy.byteInputStream()).manualCourses
+        assertEquals("", legacyCourses.single().termKey)
+        assertEquals(listOf("2026_1"), migrateCustomCourses(legacyCourses, "2026_1").map { it.termKey })
     }
 }

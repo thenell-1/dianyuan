@@ -125,7 +125,9 @@ internal fun LicensesPage() {
  */
 @Composable
 internal fun MyCoursesSection(state: MainUiState, model: MainViewModel) {
-    val custom = state.settings.customCourses
+    // 只列出当前学期的自排课程
+    val term = state.term ?: com.fengkao.timetable.data.TermCalculator.autoTerm()
+    val custom = state.settings.customCoursesFor(term)
     val hidden = state.settings.hiddenCourses
     if (custom.isEmpty() && hidden.isEmpty()) return
     var pendingDelete by remember { mutableStateOf<List<com.fengkao.timetable.data.model.CustomCourse>>(emptyList()) }

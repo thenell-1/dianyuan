@@ -20,6 +20,7 @@ import com.fengkao.timetable.data.model.validPeriodTimes
 import com.fengkao.timetable.data.model.legacyDefaultPeriods
 import com.fengkao.timetable.data.model.CustomCourse
 import com.fengkao.timetable.data.model.ExamNote
+import com.fengkao.timetable.data.ScheduleAdjustments
 import com.fengkao.timetable.data.model.ScheduleAdjustment
 import com.fengkao.timetable.data.comprehensive.ComprehensiveParams
 import com.fengkao.timetable.data.comprehensive.defaultComprehensiveParams
@@ -107,6 +108,10 @@ data class AppSettings(
 
     fun effectiveTermWeeks(schedule: CachedSchedule?): Int = maxOf(termWeeks, schedule?.importedWeekCount ?: 0)
 
+    /** 仅取属于指定学期的自排课程（P1-06：切学期不串课表） */
+    fun customCoursesFor(term: TermSpec): List<CustomCourse> =
+        customCourses.filter { it.termKey == term.storageKey }
+
     private fun dateOf(epoch: Long?): LocalDate? =
         epoch?.takeIf { it > 0 }?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() }
 
@@ -126,7 +131,10 @@ private fun examsFrom(raw: String?): List<ExamNote> =
 
 private val HIDDEN_SERIALIZER = ListSerializer(String.serializer())
 private val strMapSerializer = MapSerializer(String.serializer(), String.serializer())
-private val TermSpec.storageKey get() = "${xnm}_$term"
+
+/** 旧数据的一次性迁移：把 termKey 为空的自排课程归入指定学期（纯函数，便于单测）。 */
+internal fun migrateCustomCourses(courses: List<CustomCourse>, termKey: String): List<CustomCourse> =
+    courses.map { if (it.termKey.isBlank()) it.copy(termKey = termKey) else it }
 
 private fun readTermStarts(raw: String?): Map<String, String> =
     raw?.let { runCatching { json.decodeFromString(strMapSerializer, it) }.getOrNull() }.orEmpty()
@@ -351,7 +359,10 @@ class SettingsStore(private val context: Context) {
             runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
         }.orEmpty()
         if (backup.manualCourses.isNotEmpty()) {
-            it[Keys.customCourses] = json.encodeToString(serializer, (current + backup.manualCourses).distinct())
+            // 旧备份（无 termKey）归入当前激活学期；带 termKey 的保持原学期归属
+            val target = activeTermKey(it)
+            val incoming = migrateCustomCourses(backup.manualCourses, target)
+            it[Keys.customCourses] = json.encodeToString(serializer, (current + incoming).distinct())
         }
         val currentPeriods = AppSettings(periodTimesJson = it[Keys.periodTimes].orEmpty()).periodTimes()
         val importedPeriods = backup.customPeriods
@@ -392,15 +403,27 @@ class SettingsStore(private val context: Context) {
         p[Keys.courseMeta] = json.encodeToString(metaMapSerializer, cur + (fullName to meta))
     }
 
+    /** 当前激活学期（lastXnm/lastTerm 有效时用其作为 storageKey，否则按校历推算） */
+    private fun activeTermKey(p: Preferences): String {
+        val xnm = p[Keys.lastXnm] ?: 0
+        val term = p[Keys.lastTerm] ?: 0
+        return if (xnm > 0 && term > 0) "${xnm}_$term" else TermCalculator.autoTerm().storageKey
+    }
+
+    /** 旧数据一次性迁移：把 termKey 为空的自排课程归入当前激活学期并持久化（幂等） */
+    suspend fun migrateLegacyCustomCourses() = context.dataStore.edit { p ->
+        val serializer = ListSerializer(CustomCourse.serializer())
+        val cur = runCatching { json.decodeFromString(serializer, p[Keys.customCourses] ?: "[]") }.getOrNull() ?: return@edit
+        if (cur.none { it.termKey.isBlank() }) return@edit
+        p[Keys.customCourses] = json.encodeToString(serializer, migrateCustomCourses(cur, activeTermKey(p)))
+    }
+
     /** 添加/删除用户手动课程 */
-    suspend fun addCustomCourse(c: com.fengkao.timetable.data.model.CustomCourse) = context.dataStore.edit { p ->
-        val cur = runCatching {
-            Json.decodeFromString(ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()), p[Keys.customCourses] ?: "[]")
-        }.getOrNull() ?: emptyList()
-        p[Keys.customCourses] = json.encodeToString(
-            ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()),
-            cur + c,
-        )
+    suspend fun addCustomCourse(c: CustomCourse) = context.dataStore.edit { p ->
+        val serializer = ListSerializer(CustomCourse.serializer())
+        val cur = runCatching { json.decodeFromString(serializer, p[Keys.customCourses] ?: "[]") }.getOrNull() ?: emptyList()
+        val normalized = if (c.termKey.isBlank()) c.copy(termKey = activeTermKey(p)) else c
+        p[Keys.customCourses] = json.encodeToString(serializer, cur + normalized)
     }
 
     suspend fun removeCustomCourse(c: com.fengkao.timetable.data.model.CustomCourse) = context.dataStore.edit { p ->
@@ -415,32 +438,28 @@ class SettingsStore(private val context: Context) {
         )
     }
 
-    /** 整体替换一组自排课程：一次写入里先移除旧记录再追加新记录（编辑自排课程用） */
+    /** 整体替换一组自排课程：一次写入里先移除旧记录再追加新记录（编辑自排课程用）；仅影响传入条目所在的学期 */
     suspend fun replaceCustomCourses(
-        remove: List<com.fengkao.timetable.data.model.CustomCourse>,
-        add: List<com.fengkao.timetable.data.model.CustomCourse>,
+        remove: List<CustomCourse>,
+        add: List<CustomCourse>,
     ) = context.dataStore.edit { p ->
-        val cur = runCatching {
-            Json.decodeFromString(ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()), p[Keys.customCourses] ?: "[]")
-        }.getOrNull() ?: emptyList()
-        val next = cur.filterNot { it in remove } + add
+        val serializer = ListSerializer(CustomCourse.serializer())
+        val cur = runCatching { json.decodeFromString(serializer, p[Keys.customCourses] ?: "[]") }.getOrNull() ?: emptyList()
+        val target = activeTermKey(p)
+        val incoming = add.map { if (it.termKey.isBlank()) it.copy(termKey = target) else it }
+        val next = cur.filterNot { it in remove } + incoming
         if (next.isEmpty()) p.remove(Keys.customCourses)
-        else p[Keys.customCourses] = json.encodeToString(
-            ListSerializer(com.fengkao.timetable.data.model.CustomCourse.serializer()),
-            next,
-        )
+        else p[Keys.customCourses] = json.encodeToString(serializer, next)
     }
 
-    /** 临时调课规则独立管道：Cancel/Move/AddExtra 三种，每加一条 append 到列表 */
+    /** 临时调课规则独立管道：Cancel/Move/AddExtra 三种，同目标覆盖、不同目标共存 */
     suspend fun addScheduleAdjustment(adj: ScheduleAdjustment) = context.dataStore.edit { p ->
         val cur = runCatching {
             Json.decodeFromString(ListSerializer(ScheduleAdjustment.serializer()), p[Keys.scheduleAdjustments] ?: "[]")
         }.getOrNull() ?: emptyList()
-        // 同一门课同一周只保留一条（后加的覆盖前加的）
-        val existingSameTarget = cur.filterNot { a -> matchesAdjustmentTarget(a, adj) }
         p[Keys.scheduleAdjustments] = json.encodeToString(
             ListSerializer(ScheduleAdjustment.serializer()),
-            existingSameTarget + adj,
+            ScheduleAdjustments.upsert(cur, adj),
         )
     }
 
@@ -454,22 +473,6 @@ class SettingsStore(private val context: Context) {
             ListSerializer(ScheduleAdjustment.serializer()),
             next,
         )
-    }
-
-    /** 调课规则匹配同一目标：stableKey + week 相同即视为同一门课的同一周 */
-    private fun matchesAdjustmentTarget(a: ScheduleAdjustment, b: ScheduleAdjustment): Boolean {
-        if (a.week != b.week) return false
-        val ka = when (a) {
-            is ScheduleAdjustment.Cancel -> a.stableKey
-            is ScheduleAdjustment.Move -> a.stableKey
-            is ScheduleAdjustment.AddExtra -> "extra"
-        }
-        val kb = when (b) {
-            is ScheduleAdjustment.Cancel -> b.stableKey
-            is ScheduleAdjustment.Move -> b.stableKey
-            is ScheduleAdjustment.AddExtra -> "extra"
-        }
-        return ka == kb
     }
 
     /** 设置总学费（元） */

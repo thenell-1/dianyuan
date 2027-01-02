@@ -11,6 +11,8 @@ data class TermSpec(val xnm: Int, val term: Int) {
     val rank: Int get() = xnm * 3 + term
     val label: String
         get() = "$xnm-${xnm + 1}学年 第${term}学期"
+    /** 本地持久化键，如 2026_1 */
+    val storageKey: String get() = "${xnm}_$term"
 }
 
 object TermCalculator {
