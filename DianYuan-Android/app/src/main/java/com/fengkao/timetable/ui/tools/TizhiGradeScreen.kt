@@ -42,6 +42,7 @@ import com.fengkao.timetable.data.comprehensive.GradeVerifier
 import com.fengkao.timetable.data.tizhi.TizhiInput
 import com.fengkao.timetable.data.tizhi.bmiOf
 import com.fengkao.timetable.data.tizhi.evaluateTizhi
+import com.fengkao.timetable.data.tizhi.parseSitReach
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.import.GradeVerifyActivity
 import com.fengkao.timetable.ui.profile.SettingsHint
@@ -100,7 +101,8 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
         weightText = numText(s.weightKg)
         vitalText = numText(s.vitalCapacity)
         sprintText = numText(s.sprint50)
-        sitText = numText(s.sitReach)
+        // 0 cm 是有效成绩，要显示 "0"；numText(0.0) 返回空串只适用于其他「0 即未填」的项目
+        sitText = s.sitReach?.let { if (it == 0.0) "0" else numText(it) } ?: ""
         jumpText = numText(s.jump)
         pullText = numText(s.pullUp)
         enduranceMinText = if (s.enduranceSec > 0) (s.enduranceSec.toInt() / 60).toString() else ""
@@ -143,7 +145,7 @@ internal fun TizhiGradeScreen(viewModel: MainViewModel) {
         weightKg = weightText.toDoubleOrNull() ?: 0.0,
         vitalCapacity = vitalText.toDoubleOrNull() ?: 0.0,
         sprint50 = sprintText.toDoubleOrNull() ?: 0.0,
-        sitReach = sitText.toDoubleOrNull() ?: 0.0,
+        sitReach = parseSitReach(sitText),
         jump = jumpText.toDoubleOrNull() ?: 0.0,
         pullUp = pullText.toDoubleOrNull() ?: 0.0,
         enduranceSec = (enduranceMinText.toDoubleOrNull() ?: 0.0) * 60 +

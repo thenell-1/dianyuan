@@ -26,15 +26,22 @@ internal class TizhiGradeStore(private val context: Context) {
         .map { prefs ->
             prefs[KEY_INPUT]?.let { raw ->
                 runCatching { tzJson.decodeFromString(TizhiInput.serializer(), raw) }.getOrNull()
-            } ?: TizhiInput()
+            }?.let(::migrateLegacy) ?: TizhiInput()
         }
         .catch { emit(TizhiInput()) }
 
     suspend fun save(input: TizhiInput) {
         runCatching {
             context.tizhiGradeDataStore.edit { prefs ->
-                prefs[KEY_INPUT] = tzJson.encodeToString(TizhiInput.serializer(), input)
+                // 写入时打上新版标记：之后 0 cm 就是有效成绩 0，而不是旧版「未填」哨兵
+                val normalized = input.copy(sitReachRecorded = true)
+                prefs[KEY_INPUT] = tzJson.encodeToString(TizhiInput.serializer(), normalized)
             }
         }
     }
+
+    /** 旧版缓存没有 sitReachRecorded 标记，0.0 曾被当作「未填」，这里还原为 null。 */
+    private fun migrateLegacy(input: TizhiInput): TizhiInput =
+        if (input.sitReachRecorded) input
+        else input.copy(sitReach = input.sitReach?.takeIf { it != 0.0 })
 }

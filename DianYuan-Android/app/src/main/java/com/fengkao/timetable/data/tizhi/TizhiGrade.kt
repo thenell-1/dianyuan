@@ -18,7 +18,10 @@ data class TizhiInput(
     val weightKg: Double = 0.0,
     val vitalCapacity: Double = 0.0,  // 肺活量 ml
     val sprint50: Double = 0.0,       // 50 米 秒
-    val sitReach: Double = 0.0,       // 坐位体前屈 cm
+    /** 坐位体前屈 cm；null 表示未填写（0 cm 与负值都是合法成绩） */
+    val sitReach: Double? = null,
+    /** 持久化内部标记：新版保存时为 true，用于区分旧版用 0.0 表示「未填」的缓存 */
+    val sitReachRecorded: Boolean = false,
     val jump: Double = 0.0,           // 立定跳远 cm
     val pullUp: Double = 0.0,         // 男引体向上 / 女一分钟仰卧起坐 次
     val enduranceSec: Double = 0.0,   // 耐力跑秒（男 1000 米 / 女 800 米）
@@ -112,11 +115,17 @@ private val ENDURANCE = mapOf(
     "female_upper" to table(196, 202, 208, 215, 222, 227, 232, 237, 242, 247, 252, 257, 262, 267, 272, 282, 292, 302, 312, 322),
 )
 
-/** 越大越好：达到第一个阈值即得该档分 */
+/** 越大越好：达到第一个阈值即得该档分（阈值可为负，不能把 ≤0 当「未填」早退） */
 private fun scoreHigher(value: Double, table: List<Pair<Int, Double>>): Int {
-    if (value <= 0.0) return 0
     for ((score, threshold) in table) if (value >= threshold) return score
     return 0
+}
+
+/** 解析坐位体前屈输入：空串 / 单独负号 → null（未填）；"0" → 0.0；"-3.5" → -3.5。 */
+fun parseSitReach(raw: String): Double? {
+    val text = raw.trim()
+    if (text.isEmpty() || text == "-" || text == "." || text == "-.") return null
+    return text.toDoubleOrNull()
 }
 
 /** 越小越好：不大于第一个阈值即得该档分 */
@@ -164,7 +173,7 @@ fun evaluateTizhi(input: TizhiInput): TizhiResult {
 
     val vitalScore = scoreHigher(input.vitalCapacity, VITAL_CAPACITY.getValue(key))
     val sprintScore = scoreLower(input.sprint50, SPRINT_50.getValue(key))
-    val sitScore = scoreHigher(input.sitReach, SIT_REACH.getValue(key))
+    val sitScore = input.sitReach?.let { scoreHigher(it, SIT_REACH.getValue(key)) } ?: 0
     val jumpScore = scoreHigher(input.jump, JUMP.getValue(key))
     val pullScore = scoreHigher(input.pullUp, PULL_UP.getValue(key))
     val enduranceScore = scoreLower(input.enduranceSec, ENDURANCE.getValue(key))
@@ -173,7 +182,7 @@ fun evaluateTizhi(input: TizhiInput): TizhiResult {
         TizhiItem("bmi", "体重指数", if (bmi > 0) fmt(bmi) else "未填", bmiScoreValue, 0.15),
         TizhiItem("vital", "肺活量", if (input.vitalCapacity > 0) "${fmt(input.vitalCapacity, 0)} ml" else "未填", vitalScore, 0.15),
         TizhiItem("sprint", "50 米跑", if (input.sprint50 > 0) "${fmt(input.sprint50)} 秒" else "未填", sprintScore, 0.20),
-        TizhiItem("sit", "坐位体前屈", if (input.sitReach != 0.0) "${fmt(input.sitReach)} cm" else "未填", sitScore, 0.10),
+        TizhiItem("sit", "坐位体前屈", if (input.sitReach != null) "${fmt(input.sitReach)} cm" else "未填", sitScore, 0.10),
         TizhiItem("jump", "立定跳远", if (input.jump > 0) "${fmt(input.jump, 0)} cm" else "未填", jumpScore, 0.10),
         TizhiItem(
             "pull",
