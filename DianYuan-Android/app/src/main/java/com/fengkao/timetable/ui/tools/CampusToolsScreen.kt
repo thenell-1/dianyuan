@@ -94,7 +94,7 @@ internal fun ToolsTabScreen(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("工具箱", color = InkDark, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("校园高频工具 · 离线本机处理", color = InkGray, fontSize = 13.sp)
+                    Text("校园高频工具 · 部分功能需联网", color = InkGray, fontSize = 13.sp)
                 }
                 TextButton(onClick = { editing = !editing }) {
                     Text(if (editing) "完成" else "编辑", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -113,7 +113,7 @@ internal fun ToolsTabScreen(
             item {
                 ToolRow(
                     title = CampusWebLinks.JWXT_TITLE,
-                    subtitle = "查课表、成绩与考试安排",
+                    subtitle = "查课表、成绩与考试安排 · 需联网登录",
                     icon = Icons.Outlined.AccountBalance,
                     hue = 208f,
                     tag = "教务直达",

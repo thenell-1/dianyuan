@@ -128,7 +128,8 @@ object GlassBarState {
 private val BarHeight = 64.dp
 /** 大屏（平板）适配：内容最大宽度，超出时居中留白，避免手机布局被横向拉散 */
 private val MaxContentWidth = 600.dp
-internal val FloatingTabBarClearance = BarHeight + 24.dp
+/** 列表底部留白：底栏高度 + 底边距 10dp + 额外 16dp（P2-04：末项完整显示且可点击） */
+internal val FloatingTabBarClearance = BarHeight + 10.dp + 16.dp
 private val PillHeight = 56.dp
 private val TabsCount = DongdianTab.entries.size
 

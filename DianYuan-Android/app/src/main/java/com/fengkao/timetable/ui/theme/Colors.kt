@@ -81,7 +81,7 @@ val Hairline: Color
     get() = if (themeDark) Color.White.copy(alpha = 0.14f)
     else hsl(themeSkin.hue, 0.26f * canvasSat, 0.87f)
 
-// ---------------- 文字（iOS 语义色：label / secondary / tertiary） ----------------
+// ---------------- 文字（系统语义色：label / secondary / tertiary） ----------------
 val InkDark: Color
     get() = if (themeDark) hsl(themeSkin.hue, 0.16f * canvasSat, 0.96f)
     else hsl(themeSkin.hue, 0.30f * canvasSat, 0.12f)
@@ -126,9 +126,9 @@ val SheetColor: Color
     get() = if (themeDark) hsl(themeSkin.hue, 0.14f * canvasSat + 0.03f, 0.16f).copy(alpha = 0.97f)
     else Color.White.copy(alpha = 0.97f)
 
-// 底栏遮罩（亮：白 42%；暗：黑 30%，滚动联动由 GlassBarState 再加深）
-val BarScrim: Color get() = if (themeDark) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.42f)
-val BarCenterVeil: Color get() = if (themeDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
+// 底栏遮罩：接近不透明的毛玻璃实底，避免滚动内容透过底栏形成「半截文字」观感（P2-04）
+val BarScrim: Color get() = if (themeDark) Color(0xFF1B222C).copy(alpha = 0.94f) else Color(0xFFF8FBF9).copy(alpha = 0.94f)
+val BarCenterVeil: Color get() = if (themeDark) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.30f)
 
 /** 底栏顶缘高光条颜色（1~2dp，白 15%） */
 val BarTopGlint: Color get() = if (themeDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.15f)
