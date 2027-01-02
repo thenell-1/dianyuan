@@ -1,6 +1,6 @@
 # 电院（DianYuan）
 
-专为**广西电力职业技术学院**打造的校园工具：Android 客户端与 Web 班级工具两个端。
+专为**广西电力职业技术学院**打造的校园工具：Android 客户端与 Web 班级工具两个端。移动端仅维护 Android，iOS 端已移除。
 
 > 本项目为个人学习与班级自用作品，与学校官方无关，数据仅供参考。
 
@@ -11,7 +11,6 @@
 | `DianYuan-Android/` | Android 客户端（电院 App，Kotlin + Jetpack Compose），衍生自上游 MIT 开源项目 |
 | `src/`、`index.html`、`vite.config.ts` | Web 班级工具前端（Vue 3 + Vite + TypeScript + Pinia + Dexie） |
 | `server/` | 后端无状态代理（Node.js 20，零第三方依赖，仅内置模块） |
-| `ios/` | iOS 端 SwiftUI 源码，已停止维护，仅保留备查 |
 | `docs/upstream/` | 上游开源资料归档（CodeWiki、上游 README），只作参考，不属于本项目产物 |
 
 ## Web 端
@@ -28,11 +27,14 @@ npm run build    # 构建产物到 dist/
 
 ```bash
 cd DianYuan-Android
-./gradlew :app:assembleDebug     # 编译调试包
+./gradlew :app:assembleDebug     # 仅本地调试用，产物不可用于正式发布
 ./gradlew :app:testDebugUnitTest # 运行单元测试
+./gradlew :app:assembleRelease   # 正式发布包（需配置正式签名）
 ```
 
-签名配置参考 `DianYuan-Android/keystore.properties.example`，`keystore.properties`、`local.properties`、`.jks` 密钥库均只在本地保存，请勿提交。
+> `assembleDebug` 带有 `android:debuggable=true`，会使自研安全守卫失效，**不得用于发布**。正式包必须使用 `:app:assembleRelease` 并由正式 release keystore 签名；未配置有效密钥时流水线与本地构建都不可发布。
+
+签名配置参考 `DianYuan-Android/keystore.properties.example`，`keystore.properties`、`local.properties`、`.jks` 密钥库均只在本地保存，请勿提交。CI 通过 GitHub Secrets 注入：`RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`。
 
 ## 应用更新与发布
 
@@ -62,10 +64,11 @@ Android 客户端内置「检查更新」：启动动画结束后自动检测，
 ### 发布新版本流程
 
 1. 修改 `DianYuan-Android/app/build.gradle.kts`，递增 `versionCode` 与 `versionName`。
-2. 执行 `./gradlew :app:assembleDebug`（或 release 构建）生成 APK。
-3. 将 APK 上传到 GitHub Release（建议按 `v{versionName}` 打 tag，附件命名 `dianyuan-{versionName}.apk`），拿到直链。
+2. 正式包只走 release 变体：`./gradlew :app:assembleRelease`（本地需配置 `DianYuan-Android/keystore.properties` 与正式密钥库；CI 则推送 `v{versionName}` 标签，由 `.github/workflows/android-release.yml` 注入 Secrets 构建 release 并校验无 `DEBUGGABLE`、证书非 Debug 后上传）。
+3. 产物位于 `DianYuan-Android/app/build/outputs/apk/release/`，CI 会重命名为 `dianyuan-{versionName}.apk` 并上传到 GitHub Release（tag 为 `v{versionName}`），拿到直链。
 4. 同步修改根目录 `update.json` 的 `versionCode`、`versionName`、`apkUrl`、`changelog`，提交并推送。
 5. 已安装旧版本的用户下次启动即可收到更新提示。
+6. 签名迁移（D-1 = A）：v1.0.5 起改用新的正式 release keystore，旧版 debug 签名包无法直接覆盖升级；更新说明与 `update.json` 需写明「导出备份 → 卸载旧包 → 安装新包」的一次性步骤。
 
 ### 关于夸克网盘兜底
 
@@ -73,7 +76,8 @@ Android 客户端内置「检查更新」：启动动画结束后自动检测，
 
 ## 数据与隐私
 
-- 教务账号仅由用户在官方 HTTPS 页面中输入，客户端不保存密码。
+- 客户端不保存教务账号密码，账号仅在官方教务页面内由用户输入；登录页不注入脚本、不读取密码字段。
+- 因学校教务 CAS 链路会 302 降级到明文 HTTP，仅对 `ids.gxdlxy.com` 与 `jw.gxdlxy.com` 两个精确主机名放行 HTTP；其余域名强制 HTTPS 且仅信任系统 CA，不放行子域通配。
 - 课表、成绩、待办等数据默认保存在本机，不主动上传。
 - 综测、体测、二课等计算工具结果为参考值，非校方官方版本。
 

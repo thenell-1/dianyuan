@@ -11,9 +11,11 @@
         我校（广西电力职业技术学院）强智教务跳转链会把请求降级到明文 HTTP：
           https://jw.gxdlxy.com/  →302→  http://ids.gxdlxy.com/authserver/login?service=http://jw.gxdlxy.com/...
         金智 CAS 登录页（ids.gxdlxy.com）与登录回跳（jw.gxdlxy.com）均为 http://。
-        仅对我校域名精确放行明文，其余域名仍受 base-config 约束，不放松全局安全。
+        仅精确放行这两个主机名，不放行子域通配（includeSubdomains 关闭），其余域名仍受 base-config 约束。
+        如实测还需放行其他子域，必须逐一列在这里并注明原因，禁止使用整域通配。
     -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">gxdlxy.com</domain>
+        <domain includeSubdomains="false">ids.gxdlxy.com</domain>
+        <domain includeSubdomains="false">jw.gxdlxy.com</domain>
     </domain-config>
 </network-security-config>
