@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.fengkao.timetable.data.CampusZone
 import com.fengkao.timetable.data.todo.CampusTodo
 import com.fengkao.timetable.data.todo.IcsCalendar
+import com.fengkao.timetable.data.todo.IcsImportPlanner
 import com.fengkao.timetable.data.todo.TodoCategory
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.InkDark
@@ -45,8 +46,8 @@ import java.util.Locale
 import java.util.UUID
 
 /** 单个事件最多展开条数、导入总量上限，防止超大日历撑爆待办列表。 */
-private const val MAX_PER_EVENT = 60
-private const val MAX_TOTAL = 200
+private const val MAX_PER_EVENT = IcsImportPlanner.MAX_PER_EVENT
+private const val MAX_TOTAL = IcsImportPlanner.MAX_TOTAL
 
 /**
  * ICS 导入预览：勾选要导入的事件，重复事件按 RRULE 展开为多条日程后一次性写入。
@@ -59,11 +60,13 @@ internal fun IcsImportSheet(
     onConfirm: (List<CampusTodo>) -> Unit,
 ) {
     val today = remember { LocalDate.now(CampusZone) }
-    // 每个事件展开出的 (开始, 结束) 场次；一次性事件只有一条
+    // 每行只展示该事件自身的展开数（单事件上限 60）
     val expandInfo = remember(events, today) { events.map { it.expandOccurrences(today, maxCount = MAX_PER_EVENT) } }
     var selected by remember(events) { mutableStateOf(events.indices.toSet()) }
 
-    val totalToImport = expandInfo.filterIndexed { i, _ -> i in selected }.sumOf { it.size }
+    // 实际导入计划：达到 200 条上限即停止展开；界面计数与实际写入数量完全一致
+    val plan = remember(events, selected, today) { IcsImportPlanner.plan(events, selected, today) }
+    val totalToImport = plan.occurrences.size
 
     ModalBottomSheet(
         onDismiss,
@@ -90,10 +93,18 @@ internal fun IcsImportSheet(
                 }
             }
             Text(
-                "解析到 ${events.size} 个事件；重复事件会按规则展开成逐条日程（半年内每事件最多 $MAX_PER_EVENT 条）",
+                "解析到 ${events.size} 个事件；重复事件会按规则展开成逐条日程（半年内每事件最多 $MAX_PER_EVENT 条，单次最多导入 $MAX_TOTAL 条）",
                 color = InkGray,
                 fontSize = 12.sp,
             )
+            if (plan.truncated) {
+                Text(
+                    "最多导入 $MAX_TOTAL 条，超出部分不导入",
+                    color = Color(0xFFB26A00),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
 
             Column(
                 Modifier
@@ -117,29 +128,23 @@ internal fun IcsImportSheet(
             Button(
                 onClick = {
                     val now = System.currentTimeMillis()
-                    val todos = buildList {
-                        events.forEachIndexed { i, ev ->
-                            if (i !in selected) return@forEachIndexed
-                            for ((s, e) in expandInfo[i]) {
-                                add(
-                                    CampusTodo(
-                                        id = "ics_${UUID.randomUUID()}",
-                                        title = ev.title,
-                                        detail = ev.description,
-                                        category = TodoCategory.TODO,
-                                        location = ev.location,
-                                        deadlineMillis = s,
-                                        endTimeMillis = e.takeIf { it > s },
-                                        // 导入的日程默认不提醒，避免一次导入刷一堆通知；需要可逐条开启
-                                        remindLeadMinutes = -1,
-                                        remindAtMillis = null,
-                                        createdAt = now,
-                                        updatedAt = now,
-                                    )
-                                )
-                            }
-                        }
-                    }.take(MAX_TOTAL)
+                    // 直接按已计算的导入计划生成，数量与按钮显示一致（≤ MAX_TOTAL）
+                    val todos = plan.occurrences.map { occ ->
+                        CampusTodo(
+                            id = "ics_${UUID.randomUUID()}",
+                            title = occ.event.title,
+                            detail = occ.event.description,
+                            category = TodoCategory.TODO,
+                            location = occ.event.location,
+                            deadlineMillis = occ.startMillis,
+                            endTimeMillis = occ.endMillis.takeIf { it > occ.startMillis },
+                            // 导入的日程默认不提醒，避免一次导入刷一堆通知；需要可逐条开启
+                            remindLeadMinutes = -1,
+                            remindAtMillis = null,
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    }
                     onConfirm(todos)
                 },
                 enabled = totalToImport > 0,

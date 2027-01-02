@@ -116,6 +116,23 @@ object IcsCalendar {
         }
     }
 
+    /** ICS 文件读取上限：2 MB，超过直接拒绝，避免超大文件或误选文件导致内存峰值 / OOM */
+    const val MAX_FILE_BYTES = 2 * 1024 * 1024
+    const val TOO_LARGE_MESSAGE = "文件过大，请精简后重试"
+
+    /** 带上限的文本读取：不信 metadata，按实际字节计数保护。 */
+    fun readBoundedText(stream: java.io.InputStream, maxBytes: Int = MAX_FILE_BYTES): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8_192)
+        while (true) {
+            val n = stream.read(buffer)
+            if (n < 0) break
+            require(out.size() + n <= maxBytes) { TOO_LARGE_MESSAGE }
+            out.write(buffer, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
+    }
+
     private val dateOnly = Regex("^\\d{8}$")
     private val dateTimeUtc = Regex("^\\d{8}T\\d{6}$")
 

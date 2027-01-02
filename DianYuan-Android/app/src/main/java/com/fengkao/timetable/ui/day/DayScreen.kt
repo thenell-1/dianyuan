@@ -207,8 +207,8 @@ internal fun DayScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val term = state.term ?: TermCalculator.autoTerm()
     val termStart = model.termStartOf(state.settings, term)
-    val knownCourses = remember(state.schedule, state.settings.customCourses) {
-        (state.schedule?.courses.orEmpty().map { it.name } + state.settings.customCourses.map { it.name }).distinct()
+    val knownCourses = remember(state.schedule, state.settings.customCourses, term) {
+        (state.schedule?.courses.orEmpty().map { it.name } + state.settings.customCoursesFor(term).map { it.name }).distinct()
     }
 
     val today = campus.now.toLocalDate()
@@ -362,14 +362,37 @@ internal fun DayScreen(
     val icsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val read = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        stream.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+                    // 先查 metadata 大小做快速拒绝，读取时仍按实际字节计数（不轻信 metadata）
+                    val declaredSize = runCatching {
+                        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                            ?.use { c ->
+                                if (c.moveToFirst()) {
+                                    val idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                                    if (idx >= 0 && !c.isNull(idx)) c.getLong(idx) else null
+                                } else null
+                            }
+                    }.getOrNull()
+                    if (declaredSize != null && declaredSize > IcsCalendar.MAX_FILE_BYTES) {
+                        throw IllegalArgumentException(IcsCalendar.TOO_LARGE_MESSAGE)
                     }
-                }.getOrNull()
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        IcsCalendar.readBoundedText(stream)
+                    } ?: throw java.io.IOException("无法打开文件")
+                }
             }
-            val parsed = text?.let { t -> runCatching { IcsCalendar.parse(t) }.getOrNull() }.orEmpty()
+            val text = read.getOrNull()
+            if (text == null) {
+                val tooLarge = read.exceptionOrNull()?.message == IcsCalendar.TOO_LARGE_MESSAGE
+                Toast.makeText(
+                    context,
+                    if (tooLarge) IcsCalendar.TOO_LARGE_MESSAGE else "未能从该文件解析出日程，请确认是 .ics 日历文件",
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@launch
+            }
+            val parsed = runCatching { IcsCalendar.parse(text) }.getOrNull().orEmpty()
             if (parsed.isEmpty()) {
                 Toast.makeText(context, "未能从该文件解析出日程，请确认是 .ics 日历文件", Toast.LENGTH_LONG).show()
             } else {
@@ -485,10 +508,10 @@ internal fun DayScreen(
                 currentWeek = state.week,
                 termWeeks = state.termWeeks,
                 knownCourses = knownCourses,
-                knownCourseOptions = remember(state.schedule, state.settings.customCourses) {
+                knownCourseOptions = remember(state.schedule, state.settings.customCourses, term) {
                     (state.schedule?.courses.orEmpty().distinctBy { it.name }
                         .map { com.fengkao.timetable.ui.todo.ExamCourseOption(it.name, it.dayOfWeek, it.startPeriod, it.endPeriod) } +
-                        state.settings.customCourses.map {
+                        state.settings.customCoursesFor(term).map {
                             com.fengkao.timetable.ui.todo.ExamCourseOption(it.name, it.dayOfWeek, it.startPeriod, it.endPeriod)
                         }).distinctBy { it.name }
                 },
